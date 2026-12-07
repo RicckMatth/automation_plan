@@ -106,6 +106,9 @@ def pairs_for(op,l,r,rg):
 
 def preview(root,inventory,op):
     import engine
+    validate(op)
+    if any(op['file'].casefold()==x['file'].casefold() for x in inventory) or (root/op['file']).exists() or (root/op['file']).is_symlink():
+        raise ValueError('O cruzamento exige um arquivo novo: '+op['file'])
     books={}
     def get_book(name):
         if name not in books:books[name]=engine.load(engine.within(root,name))

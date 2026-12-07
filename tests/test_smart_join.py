@@ -54,3 +54,4 @@ class JoinTests(unittest.TestCase):
         w.close()
         with self.assertRaises(ValueError):ai_builder.clean_operation(OP,False)
         with self.assertRaises(ValueError):engine.simulate(self.root,self.inv,{'operations':[{**OP,'file':'Receitas.xlsx'}]})
+        with self.assertRaises(ValueError):smart_join.preview(self.root,self.inv,{**OP,'file':'Receitas.xlsx'})

@@ -21,10 +21,11 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   browser=await chromium.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
-  let captured=null,release=null,delay=false;
+  let captured=null,release=null,delay=false,joinRequest=null;
   await page.route('**/api/studio',async route=>{
    const d=route.request().postDataJSON();
-   if(d.action==='scan')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]}]}});
+   if(d.action==='scan')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]},{file:'b.xlsx',sheets:[{name:'Pagamentos',rows:3,columns:2}]}]}});
+   if(d.action==='join_preview'){joinRequest=d.operation;return route.fulfill({json:{left_rows:2,right_rows:2,matched_pairs:4,left_only:0,right_only:0,output_rows:4,many_to_many_keys:1,left_duplicate_keys:1,right_duplicate_keys:1,left_missing_key:0,right_missing_key:0,output_cells:35,suggestions:[{left:'A',right:'B',label:'Código'}],repeated_matched_keys:1,blocked:d.operation.duplicates==='reject'}});}
    if(d.action==='ai_build'){
     captured=d;
     if(delay)await new Promise(resolve=>{release=resolve;});
@@ -42,10 +43,21 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   assert.equal(await loc('sectionTemplates').evaluate(e=>e.open),false);
   await loc('sectionTemplates').locator('summary').click();assert.ok(await loc('cleanTemplate').isVisible());await loc('sectionTemplates').locator('summary').click();
   await loc('scan').waitFor();await loc('path').fill('/demo');await loc('scan').click();
-  await page.waitForFunction(()=>document.getElementById('inventoryText').textContent.includes('1 arquivo'));
+  await page.waitForFunction(()=>document.getElementById('inventoryText').textContent.includes('2 arquivo'));
   await loc('sectionSource').locator('summary').click();assert.equal(await loc('path').isVisible(),false);
   await loc('sectionSource').locator('summary').click();assert.equal(await loc('path').inputValue(),'/demo');
-  assert.match(await loc('inventoryText').innerText(),/1 arquivo/);
+  assert.match(await loc('inventoryText').innerText(),/2 arquivo/);
+  await loc('joinOpen').click();
+  await loc('joinLeftRange').fill('A2:B3');await loc('joinRightRange').fill('A2:B3');
+  await loc('joinLeftKeys').fill('A, B');await loc('joinRightKeys').fill('B, A');
+  await loc('joinPreview').click();
+  await page.waitForFunction(()=>document.getElementById('joinStatus').textContent.includes('bloqueada'));
+  assert.equal(await loc('joinApply').isDisabled(),true);
+  await loc('joinDuplicates').selectOption('expand');await loc('joinPreview').click();
+  await page.waitForFunction(()=>!document.getElementById('joinApply').disabled);
+  assert.deepEqual(joinRequest.left.keys,['A','B']);assert.deepEqual(joinRequest.right.keys,['B','A']);
+  await loc('joinApply').click();assert.equal(await loc('joinDialog').isVisible(),false);
+  assert.equal(await loc('title').inputValue(),'Cruzamento de planilhas');
   await loc('copilotOpen').click();
   assert.ok(await loc('copilotDialog').isVisible());
   assert.equal(await loc('chatSettingsPanel').isVisible(),false);
