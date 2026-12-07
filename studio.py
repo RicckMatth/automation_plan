@@ -2,7 +2,7 @@
 import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
-import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store
+import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery
 
 bp=Blueprint('studio',__name__)
 lock=RLock()
@@ -78,6 +78,9 @@ def action():
             studio_store.delete(d['id']); return jsonify(ok=True)
         if op=='ai_build':
             return jsonify(ai_builder.generate(d))
+        if op=='discover':
+            root,items=engine.scan(d['path'])
+            return jsonify(discovery.discover(root,items))
         if op=='scan':
             root,items=engine.scan(d['path'])
             return jsonify(files=items)
