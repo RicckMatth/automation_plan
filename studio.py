@@ -2,7 +2,7 @@
 import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
-import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery, cleaning, smart_join
+import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery, cleaning, smart_join, dashboard_builder
 from execution_live import Execution
 
 bp=Blueprint('studio',__name__)
@@ -88,6 +88,9 @@ def action():
             studio_store.delete(d['id']); return jsonify(ok=True)
         if op=='ai_build':
             return jsonify(ai_builder.generate(d))
+        if op=='dashboard_preview':
+            root,items=engine.scan(d['path'])
+            return jsonify(dashboard_builder.preview(root,items,d['operation']))
         if op=='join_preview':
             root,items=engine.scan(d['path'])
             return jsonify(smart_join.preview(root,items,d['operation']))
@@ -123,7 +126,7 @@ def action():
                 data['live']=job['live'].snapshot()
                 if 'error' in job: data['error']=job['error']
                 if job['status']=='review':
-                    result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'],catalog=live_preview.catalog(result),validation=result['validation'],cleaning=result.get('cleaning',[]),ai_audit=result.get('ai_audit'),ai_status=result.get('ai_status','idle'))
+                    result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'],catalog=live_preview.catalog(result),validation=result['validation'],cleaning=result.get('cleaning',[]),dashboards=result.get('dashboards',[]),ai_audit=result.get('ai_audit'),ai_status=result.get('ai_status','idle'))
                 return jsonify(data)
             if op=='preview_result':
                 if job['status']!='review': raise ValueError('Simule o fluxo primeiro.')

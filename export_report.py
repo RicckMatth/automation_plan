@@ -31,6 +31,10 @@ def package(z,result):
         lines+=['','RELACIONAMENTOS / SMART JOIN']
         for q in result['joins']:
             lines.append(q['file']+' / '+q['sheet']+' | '+json.dumps(q,ensure_ascii=False))
+    if result.get('dashboards'):
+        lines+=['','DASHBOARD / INDICADORES']
+        for q in result['dashboards']:
+            lines.append(q['file']+' / '+q['sheet']+' | '+json.dumps(q,ensure_ascii=False))
     lines+=['','AUDITORIA DE IA: '+names.get(status,'Desconhecida')]
     if opinion and status=='done':
         lines+=['Parecer consultivo; amostra de '+str(opinion.get('sample_size',0))+' alterações.',str(opinion.get('summary',''))]

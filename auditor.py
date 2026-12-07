@@ -69,6 +69,21 @@ def verify(root,result):
                     finally:original.close()
                 flagged=sum(tab.cell(r,9).value!='CONCILIADO' for r in range(2,tab.max_row))
                 if flagged:warnings.append(str(flagged)+' código(s) com situações de negócio a revisar; não representam falha técnica do motor.')
+            for op in result['plan']['operations']:
+                if op['op']!='dashboard' or op['file']!=file:continue
+                if any(x['file']==file and x['op']!='dashboard' for x in result['log']):
+                    warnings.append('Dashboard editado após criação; confira seus indicadores.');continue
+                tab=v[op['sheet']]
+                from openpyxl.utils.cell import column_index_from_string
+                for r,spec in enumerate(op['series'],5):
+                    original=engine.load(engine.within(root,spec['file']))
+                    try:
+                        a,b,c,d=engine.bounds(spec['range']);k=column_index_from_string(spec['value_column'].upper())
+                        values=[original[spec['sheet']].cell(i,k).value for i in range(b,d+1)]
+                        total=sum((Decimal(str(x)) for x in values if x is not None),Decimal(0))
+                        actual=tab.cell(r,2).value;recomputed+=1
+                        if type(actual) not in (int,float) or not math.isclose(float(total),actual,rel_tol=0,abs_tol=0.000001):errors.append(f'{file}: indicador {spec["label"]} divergente da origem.')
+                    finally:original.close()
             # Independent Decimal sums for consolidation from unmodified sources.
             for op in result['plan']['operations']:
                 if op['op']!='consolidate' or op['file']!=file: continue

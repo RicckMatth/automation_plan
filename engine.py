@@ -9,7 +9,7 @@ from openpyxl.formula.translate import Translator
 from openpyxl.styles import PatternFill
 from openpyxl.cell.cell import MergedCell
 from formula_cache import write_cache
-import consolidation, reconciliation, cleaning, smart_join
+import consolidation, reconciliation, cleaning, smart_join, dashboard_builder
 
 MAX_FILE = 20 * 1024 * 1024
 MAX_CELLS = 10000
@@ -118,6 +118,7 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
     created=set()
     quality=[]
     joins=[]
+    dashboards=[]
     total = 0
     emit('plan',total=len(plan['operations']))
     def book(rel):
@@ -162,14 +163,18 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
                 raise ValueError('Operação inválida.')
             rel, name, action = op['file'], op['sheet'], op['op']
             emit('operation_start',step=step,file=rel,sheet=name,op=action,node=op.get('workflow_node'))
-            if action in ('consolidate','reconcile','join'):
-                creator={'consolidate':consolidation,'reconcile':reconciliation,'join':smart_join}[action]
+            if action in ('consolidate','reconcile','join','dashboard'):
+                creator={'consolidate':consolidation,'reconcile':reconciliation,'join':smart_join,'dashboard':dashboard_builder}[action]
                 creator.validate(op)
                 if any(rel.casefold()==x.casefold() for x in allowed|created) or (root/rel).exists() or (root/rel).is_symlink():
                     raise ValueError('A consolidação exige um arquivo novo: '+rel)
                 if action=='join':
                     books[rel],report=creator.make(op,inventory,book,bounds,state,log,step,MAX_CELLS)
                     joins.append({'file':rel,'sheet':name,'step':step,**report})
+                elif action=='dashboard':
+                    if any(spec['file'] in touched or spec['file'] in created for spec in op['series']):raise ValueError('Dashboard exige origens não modificadas neste fluxo; use as bases originais em uma execução separada.')
+                    books[rel],report=creator.make(op,inventory,book,bounds,state,log,step,MAX_CELLS)
+                    dashboards.append({'file':rel,'sheet':name,'step':step,**report})
                 else:books[rel]=creator.make(op,inventory,book,bounds,state,log,step,MAX_CELLS)
                 created.add(rel); allowed.add(rel); touched.add(rel)
                 emit('operation_done',step=step)
@@ -255,7 +260,7 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
                 if change['file']==rel and key in cached and change['after']['type']=='f' and change['after']['value']==final_changes[key]['after']['value']:
                     change['computed_value']=cached[key]
         check()
-        return {'log':list(log),'outputs':outputs,'hashes':hashes,'plan':plan,'created':sorted(created),'cleaning':quality,'joins':joins}
+        return {'log':list(log),'outputs':outputs,'hashes':hashes,'plan':plan,'created':sorted(created),'cleaning':quality,'joins':joins,'dashboards':dashboards}
     finally:
         for w in books.values(): w.close()
 
@@ -268,7 +273,7 @@ def export(root, result):
     for rel in result.get('created',[]):
         if (root/rel).exists() or (root/rel).is_symlink(): raise ValueError('Nome de saída passou a existir; simule novamente: '+rel)
     buffer=BytesIO()
-    audit={'source_sha256':result['hashes'],'plan':result['plan'],'changes':result['log'],'created_files':result.get('created',[]),'validation':result.get('validation'),'cleaning':result.get('cleaning',[]),'joins':result.get('joins',[]),'ai_audit':result.get('ai_audit'),'ai_status':result.get('ai_status','done' if result.get('ai_audit') else 'idle')}
+    audit={'source_sha256':result['hashes'],'plan':result['plan'],'changes':result['log'],'created_files':result.get('created',[]),'validation':result.get('validation'),'cleaning':result.get('cleaning',[]),'joins':result.get('joins',[]),'dashboards':result.get('dashboards',[]),'ai_audit':result.get('ai_audit'),'ai_status':result.get('ai_status','done' if result.get('ai_audit') else 'idle')}
     with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as z:
         for rel,data in result['outputs'].items(): z.writestr('planilhas/'+rel,data)
         z.writestr('auditoria.json',json.dumps(audit,ensure_ascii=False,indent=2,default=str))
