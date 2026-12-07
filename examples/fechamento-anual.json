@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "name": "Fechamento anual de receitas",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "x": 50,
+      "y": 280,
+      "label": "Início",
+      "config": {}
+    },
+    {
+      "id": "receitas",
+      "type": "batch",
+      "x": 300,
+      "y": 280,
+      "label": "Receitas",
+      "config": {
+        "pattern": "Receitas_*.xlsx",
+        "sheet": "Receitas",
+        "operation": {
+          "op": "formula",
+          "cell": "B14",
+          "formula": "=SUM(B2:B13)"
+        }
+      }
+    },
+    {
+      "id": "despesas",
+      "type": "batch",
+      "x": 550,
+      "y": 280,
+      "label": "Despesas",
+      "config": {
+        "pattern": "Receitas_*.xlsx",
+        "sheet": "Receitas",
+        "operation": {
+          "op": "formula",
+          "cell": "C14",
+          "formula": "=SUM(C2:C13)"
+        }
+      }
+    },
+    {
+      "id": "saldo",
+      "type": "batch",
+      "x": 800,
+      "y": 280,
+      "label": "Saldo anual",
+      "config": {
+        "pattern": "Receitas_*.xlsx",
+        "sheet": "Receitas",
+        "operation": {
+          "op": "formula",
+          "cell": "D14",
+          "formula": "=B14-C14"
+        }
+      }
+    },
+    {
+      "id": "rotulo",
+      "type": "batch",
+      "x": 1050,
+      "y": 280,
+      "label": "Total anual",
+      "config": {
+        "pattern": "Receitas_*.xlsx",
+        "sheet": "Receitas",
+        "operation": {
+          "op": "set",
+          "cell": "A14",
+          "value": "TOTAL"
+        }
+      }
+    },
+    {
+      "id": "estilo",
+      "type": "batch",
+      "x": 1300,
+      "y": 280,
+      "label": "Formatação",
+      "config": {
+        "pattern": "Receitas_*.xlsx",
+        "sheet": "Receitas",
+        "operation": {
+          "op": "format",
+          "range": "A14:D14",
+          "fill": "173D31",
+          "font_color": "FFFFFF",
+          "bold": true,
+          "number_format": "#,##0.00"
+        }
+      }
+    },
+    {
+      "id": "review",
+      "type": "review",
+      "x": 1550,
+      "y": 280,
+      "label": "Revisão",
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "receitas",
+      "port": "out"
+    },
+    {
+      "from": "receitas",
+      "to": "despesas",
+      "port": "out"
+    },
+    {
+      "from": "despesas",
+      "to": "saldo",
+      "port": "out"
+    },
+    {
+      "from": "saldo",
+      "to": "rotulo",
+      "port": "out"
+    },
+    {
+      "from": "rotulo",
+      "to": "estilo",
+      "port": "out"
+    },
+    {
+      "from": "estilo",
+      "to": "review",
+      "port": "out"
+    }
+  ]
+}

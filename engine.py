@@ -210,8 +210,10 @@ def simulate(root, inventory, plan):
             final_changes={(x['sheet'],x['cell']):x for x in log if x['file']==rel}
             targets=[key for key,x in final_changes.items() if x['after']['type']=='f']
             outputs[rel],cached=write_cache(buf.getvalue(),books[rel],targets)
-            for key,value in cached.items():
-                final_changes[key]['computed_value']=value
+            for change in log:
+                key=(change['sheet'],change['cell'])
+                if change['file']==rel and key in cached and change['after']['type']=='f' and change['after']['value']==final_changes[key]['after']['value']:
+                    change['computed_value']=cached[key]
         return {'log':log,'outputs':outputs,'hashes':hashes,'plan':plan}
     finally:
         for w in books.values(): w.close()

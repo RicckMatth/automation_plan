@@ -68,3 +68,6 @@ O script instala dependências em .venv, cria cinco planilhas fictícias sem sob
 
 ### Login no Codespaces
 Se o proxy omitir ou reescrever Origin, o login continua funcionando com um desafio assinado, cookie HTTPS exclusivo do host e chave temporária. As operações de API exigem cookie autenticado e token secreto em cabeçalho; não há CORS. Após atualizar, reinicie o servidor e abra /login em uma nova aba HTTPS para obter um desafio novo. Copie apenas a chave mais recente. A porta deve permanecer privada.
+
+### Fechamento anual (0.2.2)
+Importe examples/fechamento-anual.json no Studio para executar receitas, despesas, saldo, rótulo e formatação. Corrigido cache quando uma célula vazia formatada precede a fórmula. Suporta SUM com referências numéricas e dependências simples e operações binárias entre duas células da mesma aba (+, -, *, /). Ciclos, erros, fórmulas complexas e resultados não suportados continuam sem cache. Não é motor universal.
