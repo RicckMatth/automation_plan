@@ -3,7 +3,7 @@ import fnmatch, re, json, urllib.request
 from collections import deque
 
 TYPES = {'trigger','operation','batch','condition','merge','ai','review'}
-OPS = {'set','formula','fill_formula','copy','format','sum','consolidate','reconcile','clean','join','dashboard'}
+OPS = {'set','formula','fill_formula','copy','format','sum','consolidate','reconcile','clean','join','dashboard','pdf_transfer'}
 MAX_NODES = 40
 MAX_OPS = 100
 
@@ -107,7 +107,7 @@ def compile_graph(graph,inventory,emit=lambda *a:None,check=lambda:None,ai=local
                 pattern=cfg.get('pattern','*.xlsx'); sheet_pattern=cfg.get('sheet','*')
                 template=cfg.get('operation')
                 if not isinstance(template,dict): raise ValueError('Configure a operação do lote.')
-                if template.get('op') in ('reconcile','consolidate','join','dashboard'):raise ValueError('Criação de arquivo exige nó de operações explícitas.')
+                if template.get('op') in ('reconcile','consolidate','join','dashboard','pdf_transfer'):raise ValueError('Criação de arquivo exige nó de operações explícitas.')
                 ops=[]
                 for item in available:
                     if matches(item['file'],pattern):

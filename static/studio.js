@@ -27,7 +27,7 @@ function initial(template=false){const a=make('trigger',65,260),b=make(template?
 function invalidate(){executionState=null;result=null;runId=null;states={};$('showReview').disabled=true;$('approve').checked=false;$('export').disabled=true;}
 function changed(){invalidate();draw();inspector();connections();}
 function reset(g){graph=g;onFlowReset();selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
-function sync(){for(const k of ['dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
+function sync(){for(const k of ['pdfOpen','dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen','pdfOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
 async function api(action,data={},blob=false){const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':token},body:JSON.stringify({action,...data})});if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error||m}catch{}throw Error(m);}return blob?r.blob():r.json();}
 function add(type){if(running||scanning)return;if(graph.nodes.length>=40)return message('Limite de 40 nós.',true);if(['trigger','review'].includes(type)&&graph.nodes.some(n=>n.type===type))return message('Já existe este nó obrigatório.',true);const n=make(type,view[0]+view[2]/2-95,view[1]+view[3]/2-40);n.x=Math.max(-4500,Math.min(4500,n.x));n.y=Math.max(-4500,Math.min(4500,n.y));graph.nodes.push(n);selected=n.id;changed();}
 for(const [type,d] of Object.entries(defs)){const b=el('button',undefined,'tile type-'+type);b.append(el('span',d[2]));const text=el('span',d[0]);text.append(el('small',d[1]));b.append(text);b.onclick=()=>add(type);$('palette').append(b);}
@@ -57,7 +57,7 @@ function inspector(){const c=$('config'),n=get(selected);c.replaceChildren();$('
  if(n.type==='operation'){
   const choices=[['set','Preencher célula'],['formula','Fórmula'],['fill_formula','Preencher fórmulas'],['copy','Copiar intervalo'],['format','Formatar intervalo'],['sum','Somar intervalo'],['clean','Limpeza de dados']];
   const kind=field(c,'Adicionar operação','set',()=>{},'select',choices);const b=el('button','+ Adicionar operação','wide');b.onclick=()=>{const file=inventory.find(f=>!f.error&&f.sheets?.length),base={op:kind.value,file:file?.file||'',sheet:file?.sheets[0]?.name||''};const variants={set:{cell:'A1',value:''},formula:{cell:'B1',formula:'=SUM(A1:A10)'},fill_formula:{range:'B2:B10',formula:'=A2*2'},copy:{source_file:base.file,source_sheet:base.sheet,source_range:'A1:A10',cell:'B1'},format:{range:'A1:C1',bold:true,fill:'173D31'},sum:{cell:'B1',source_range:'A1:A10'},clean:{range:'B2:B10',rule:'trim'}};if(!Array.isArray(cfg.operations))cfg.operations=[];cfg.operations.push({...base,...variants[kind.value]});changed();};c.append(b);
-  (Array.isArray(cfg.operations)?cfg.operations:[]).forEach((op,i)=>{const card=el('div',undefined,'sidehead');card.append(el('h2',(i+1)+'. '+(op.op||'Operação')));const fileOptions=[['','Selecione arquivo'],...inventory.filter(f=>!f.error).map(f=>[f.file,f.file])];if(op.file&&!fileOptions.some(x=>x[0]===op.file))fileOptions.push([op.file,op.file]);field(card,'Arquivo',op.file,v=>{op.file=v;op.sheet=inventory.find(f=>f.file===v)?.sheets[0]?.name||'';inspector();},'select',fileOptions);field(card,'Aba',op.sheet,v=>op.sheet=v);for(const key of Object.keys(op).filter(k=>!['op','file','sheet'].includes(k))){if(['value','bold','columns','include_total','chart','expected','paid','catalog','left','right','series','difference'].includes(key))jsonField(card,key,op[key],v=>op[key]=v);else if(key==='rule'&&op.op==='clean')field(card,'Regra',op[key],v=>op[key]=v,'select',[['trim','Remover espaços'],['number_ptbr','Número pt-BR'],['date_dmy','Data DD/MM/AAAA'],['date_iso','Data ISO']]);else field(card,key,op[key],v=>op[key]=v);}const del=el('button','Remover operação','danger');del.onclick=()=>{cfg.operations.splice(i,1);changed();};card.append(del);c.append(card);});
+  (Array.isArray(cfg.operations)?cfg.operations:[]).forEach((op,i)=>{const card=el('div',undefined,'sidehead');card.append(el('h2',(i+1)+'. '+(op.op||'Operação')));const fileOptions=[['','Selecione arquivo'],...inventory.filter(f=>!f.error).map(f=>[f.file,f.file])];if(op.file&&!fileOptions.some(x=>x[0]===op.file))fileOptions.push([op.file,op.file]);field(card,'Arquivo',op.file,v=>{op.file=v;op.sheet=inventory.find(f=>f.file===v)?.sheets[0]?.name||'';inspector();},'select',fileOptions);field(card,'Aba',op.sheet,v=>op.sheet=v);for(const key of Object.keys(op).filter(k=>!['op','file','sheet'].includes(k))){if(['value','bold','columns','include_total','chart','expected','paid','catalog','left','right','series','difference','selection'].includes(key))jsonField(card,key,op[key],v=>op[key]=v);else if(key==='rule'&&op.op==='clean')field(card,'Regra',op[key],v=>op[key]=v,'select',[['trim','Remover espaços'],['number_ptbr','Número pt-BR'],['date_dmy','Data DD/MM/AAAA'],['date_iso','Data ISO']]);else field(card,key,op[key],v=>op[key]=v);}const del=el('button','Remover operação','danger');del.onclick=()=>{cfg.operations.splice(i,1);changed();};card.append(del);c.append(card);});
   jsonField(c,'Operações JSON (modo avançado)',cfg.operations||[],v=>{if(!Array.isArray(v))throw Error('Esperada lista de operações.');cfg.operations=v;inspector();});
  }
  if(n.type==='batch'){field(c,'Filtro de arquivos (glob)',cfg.pattern,v=>cfg.pattern=v);field(c,'Filtro de abas (glob)',cfg.sheet,v=>cfg.sheet=v);jsonField(c,'Operação repetida (sem file/sheet)',cfg.operation,v=>cfg.operation=v);}
@@ -130,7 +130,7 @@ $('uploadFiles').onclick=()=>$('sheetFiles').click();
 $('uploadFolder').onclick=()=>$('sheetFolder').click();
 async function uploadSheets(input){
  if(scanning||running)return;
- const files=Array.from(input.files).filter(f=>/\.xlsx$/i.test(f.name)&&!f.name.startsWith('~$'));
+ const files=Array.from(input.files).filter(f=>/\(?:\.xlsx|\.pdf)$/i.test(f.name)&&!f.name.startsWith('~$'));
  if(!files.length){message('Nenhum XLSX selecionado.',true);input.value='';return;}
  if(!confirm('Copiar '+files.length+' planilha(s) para o ambiente do servidor? Use somente dados autorizados.')){input.value='';return;}
  scanning=true;invalidate();sync();message('Importando planilhas...');
@@ -548,3 +548,70 @@ $('dashboardPreview').onclick=async()=>{if(dashboardBusy)return;dashboardReset()
 $('dashboardApply').onclick=()=>{if(dashboardBusy||!dashboardProposal||dashboardProposal.path!==$('path').value.trim())return;if(!confirm('Carregar o dashboard no editor?'))return;const op=dashboardProposal.operation;reset({version:1,name:'Dashboard gerencial',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'dashboard',type:'operation',label:'Gerar dashboard',x:350,y:260,config:{operations:[op]}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'dashboard',port:'out'},{from:'dashboard',to:'review',port:'out'}]});$('dashboardDialog').close();$('fit').click();dashboardReset();};
 
 $('dashboardTemplate').onclick=()=>{if(confirm('Carregar dashboard financeiro? Use a pasta demo_join.')){reset({"version":1,"name":"Dashboard financeiro por período","nodes":[{"id":"start","type":"trigger","label":"Início","x":60,"y":260,"config":{}},{"id":"dashboard","type":"operation","label":"Gerar indicadores","x":350,"y":260,"config":{"operations":[{"op":"dashboard","file":"Dashboard_Financeiro.xlsx","sheet":"Visao Geral","group":"month","chart":"bar","difference":true,"series":[{"label":"Previsto","file":"Receitas.xlsx","sheet":"Receitas","range":"A2:D7","group_column":"B","value_column":"D"},{"label":"Pago","file":"Pagamentos.xlsx","sheet":"Pagamentos","range":"A5:D10","group_column":"A","value_column":"D"}]}]}},{"id":"review","type":"review","label":"Revisão","x":640,"y":260,"config":{}}],"edges":[{"from":"start","to":"dashboard","port":"out"},{"from":"dashboard","to":"review","port":"out"}]});$('fit').click();}};
+
+let pdfDoc=null,pdfBusy=false,pdfPath='',pdfMaps=[];
+function pdfStatus(t,bad=false){$('pdfStatus').textContent=t;$('pdfStatus').classList.toggle('error',bad);}
+function pdfSync(){
+ for(const k of ['pdfFile','pdfBackend','pdfAnalyze','pdfAI','pdfModel','pdfPrompt','pdfConsent'])$(k).disabled=pdfBusy;
+ $('pdfAI').disabled=pdfBusy||!pdfDoc;
+ $('pdfApply').disabled=pdfBusy||!pdfMaps.length;
+ for(const b of $('pdfDialog').querySelectorAll('#pdfText button,#pdfFields button,#pdfMappings button,#pdfMappings input,#pdfMappings select'))b.disabled=pdfBusy;
+}
+function pdfClearDoc(){pdfDoc=null;$('pdfConsent').checked=false;$('pdfText').replaceChildren();$('pdfFields').replaceChildren();pdfSync();}
+function pdfRenderMaps(){
+ const box=$('pdfMappings');box.replaceChildren();
+ for(const [i,m] of pdfMaps.entries()){
+  const section=el('section',undefined,'pdfMap'),head=el('div',undefined,'dashboardSourceHead');
+  const del=el('button','Remover');del.onclick=()=>{pdfMaps.splice(i,1);pdfRenderMaps();};
+  head.append(el('strong',m.field+' · '+m.pdf+' / p. '+m.selection.page),del);section.append(head,el('p',m.selection.value));
+  const field=(label,kind,opts,value,fn)=>{const wrap=el('label',label),input=el(kind);if(opts)options(input,opts,value);else input.value=value||'';input.onchange=()=>fn(input.value);wrap.append(input);section.append(wrap);return input;};
+  const files=inventory.filter(f=>!f.error&&f.sheets?.length);
+  field('Arquivo de destino','select',[['','Selecione'],...files.map(f=>[f.file,f.file])],m.file,v=>{m.file=v;m.sheet='';pdfRenderMaps();});
+  field('Aba','select',[['','Selecione'],...(files.find(f=>f.file===m.file)?.sheets||[]).map(s=>[s.name,s.name])],m.sheet,v=>m.sheet=v);
+  field('Célula de destino','input',null,m.cell,v=>m.cell=v.trim().toUpperCase());
+  field('Tipo do dado','select',[['text','Texto / identificador'],['money','Valor monetário pt-BR'],['date','Data DD/MM/AAAA']],m.selection.type,v=>m.selection.type=v);
+  box.append(section);
+ }
+ pdfSync();
+}
+function pdfAdd(f){
+ if(pdfBusy||!pdfDoc||pdfMaps.length>=100)return;
+ pdfMaps.push({field:f.field||'Linha selecionada',pdf:pdfDoc.file,sha256:pdfDoc.sha256,backend:$('pdfBackend').value,file:'',sheet:'',cell:'',selection:{page:f.page,line:f.line,value:f.value,type:'text'}});
+ pdfRenderMaps();$('pdfMapStatus').textContent=pdfMaps.length+' campo(s) no mapeamento.';
+}
+function pdfRenderFields(fields,append=false){
+ const box=$('pdfFields');if(!append)box.replaceChildren();
+ if(!fields.length)box.append(el('p','Nenhum campo explícito encontrado. Selecione uma linha ou use o Gemini.'));
+ for(const f of fields){const card=el('div',undefined,'pdfField'),b=el('button','Mapear');b.onclick=()=>pdfAdd(f);card.append(el('strong',f.field.replaceAll('_',' ')),el('p',f.value),el('small','Página '+f.page+' · linha '+f.line+' · '+f.method),el('p',f.evidence),b);box.append(card);}
+}
+$('pdfOpen').onclick=async()=>{
+ if(running||scanning||pdfBusy)return;
+ if(!inventory.some(f=>!f.error&&f.sheets?.length)){alert('Importe os PDFs junto das planilhas e inventarie a pasta.');return;}
+ const path=$('path').value.trim();if(pdfPath!==path){pdfMaps=[];pdfPath=path;}pdfClearDoc();pdfRenderMaps();
+ $('pdfDialog').showModal();pdfBusy=true;pdfSync();pdfStatus('Localizando PDFs…');
+ try{const d=await api('pdf_list',{path});options($('pdfFile'),d.files.map(f=>[f.file,f.file]));pdfStatus(d.files.length?d.files.length+' PDF(s) encontrado(s).':'Nenhum PDF na pasta. Importe a pasta com PDFs e XLSX juntos.');}
+ catch(e){pdfStatus(e.message,true);}finally{pdfBusy=false;pdfSync();}
+};
+$('pdfClose').onclick=()=>$('pdfDialog').close();
+for(const k of ['pdfFile','pdfBackend'])$(k).addEventListener('change',pdfClearDoc);
+$('pdfAnalyze').onclick=async()=>{
+ if(pdfBusy||!$('pdfFile').value)return;pdfClearDoc();pdfBusy=true;pdfSync();pdfStatus('Extraindo texto…');
+ try{const d=await api('pdf_analyze',{path:pdfPath,file:$('pdfFile').value,backend:$('pdfBackend').value});if(!$('pdfDialog').open)return;pdfDoc=d;
+  const box=$('pdfText');
+  for(const p of d.pages){box.append(el('h3','Página '+p.page+' · '+p.method));for(const l of p.lines){const row=el('div',undefined,'pdfLine'),b=el('button','+');b.title='Mapear trecho desta linha';b.onclick=()=>{const v=prompt('Selecione o trecho literal que deseja copiar:',l.text);if(v&&l.text.includes(v))pdfAdd({page:p.page,line:l.line,value:v,field:'Trecho',method:p.method});};row.append(el('small',String(l.line)),el('span',l.text),b);box.append(row);}}
+  pdfRenderFields(d.fields);pdfStatus(d.fields.length+' campo(s) explícito(s). '+(d.pages.some(p=>p.method==='ocr_required')?'Há páginas sem camada textual: instale OCR.':'Confira antes de mapear.'));
+ }catch(e){pdfStatus(e.message,true);}finally{pdfBusy=false;pdfSync();}
+};
+$('pdfAI').onclick=async()=>{
+ if(pdfBusy||!pdfDoc)return;if(!$('pdfConsent').checked||!$('pdfModel').value.trim()){pdfStatus('Informe o modelo e autorize o envio do texto.',true);return;}
+ pdfBusy=true;pdfSync();pdfStatus('Gemini analisando o documento…');
+ try{const d=await api('pdf_ai',{path:pdfPath,file:pdfDoc.file,sha256:pdfDoc.sha256,backend:$('pdfBackend').value,provider:'gemini',model:$('pdfModel').value.trim(),prompt:$('pdfPrompt').value,consent:true});if($('pdfDialog').open){pdfRenderFields(d.fields,true);pdfStatus('Campos IA com evidência literal verificada. Revise a interpretação.');}}
+ catch(e){pdfStatus(e.message,true);}finally{$('pdfConsent').checked=false;pdfBusy=false;pdfSync();}
+};
+$('pdfApply').onclick=()=>{
+ if(pdfBusy||!pdfMaps.length||pdfPath!==$('path').value.trim())return;
+ const ops=pdfMaps.map(({field,...m})=>({op:'pdf_transfer',...m})),dest=ops.map(m=>m.file+'|'+m.sheet+'|'+m.cell);
+ if(ops.some(m=>!m.file||!m.sheet||!/^[A-Z]{1,3}[1-9][0-9]{0,6}$/.test(m.cell))||new Set(dest).size!==dest.length||new Set(ops.map(m=>m.file)).size>2){$('pdfMapStatus').textContent='Informe destinos válidos e distintos em até dois arquivos Excel.';return;}
+ if(!confirm('Carregar mapeamento no editor? A simulação verificará as evidências e células vazias.'))return;
+ reset({version:1,name:'Transferência PDF → Excel',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'pdf',type:'operation',label:'Transferir campos PDF',x:350,y:260,config:{operations:ops}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'pdf',port:'out'},{from:'pdf',to:'review',port:'out'}]});$('pdfDialog').close();$('fit').click();
+};

@@ -2,7 +2,7 @@
 import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
-import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery, cleaning, smart_join, dashboard_builder
+import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery, cleaning, smart_join, dashboard_builder, pdf_transfer
 from execution_live import Execution
 
 bp=Blueprint('studio',__name__)
@@ -88,6 +88,17 @@ def action():
             studio_store.delete(d['id']); return jsonify(ok=True)
         if op=='ai_build':
             return jsonify(ai_builder.generate(d))
+        if op=='pdf_list':
+            root,items=engine.scan(d['path'])
+            return jsonify(files=pdf_transfer.inventory(root))
+        if op in ('pdf_analyze','pdf_ai'):
+            root,items=engine.scan(d['path'])
+            doc=pdf_transfer.analyze(root,d['file'],d.get('backend','auto'))
+            if op=='pdf_ai':
+                if d.get('consent') is not True:raise ValueError('Autorize o envio do texto do PDF ao provedor.')
+                if d.get('sha256')!=doc['sha256']:raise ValueError('PDF mudou; analise novamente.')
+                return jsonify(fields=pdf_transfer.ai_fields(doc,d.get('provider'),d.get('model'),d.get('key',''),d.get('prompt','')))
+            return jsonify(doc)
         if op=='dashboard_preview':
             root,items=engine.scan(d['path'])
             return jsonify(dashboard_builder.preview(root,items,d['operation']))

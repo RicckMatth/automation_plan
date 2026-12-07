@@ -23,3 +23,6 @@ print('Limpeza: '+str(create_cleaning(folder.parent/'demo_limpeza')))
 
 from create_join_demo import create as create_join
 print('Smart Join: '+str(create_join(folder.parent/'demo_join')))
+
+from create_pdf_demo import create as create_pdf
+print('PDF: '+str(create_pdf(folder.parent/'demo_pdf')))

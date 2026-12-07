@@ -1,0 +1,34 @@
+import unittest,tempfile,zipfile,json
+from pathlib import Path
+from io import BytesIO
+from openpyxl import load_workbook
+from scripts.create_pdf_demo import create
+import engine,flow,pdf_transfer,auditor
+
+class PDFTransferTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.root=create(Path(self.tmp.name));self.root,self.inv=engine.scan(self.root)
+        self.doc=pdf_transfer.analyze(self.root,'Nota_000123.pdf','pypdf')
+    def tearDown(self):self.tmp.cleanup()
+    def op(self,field,cell,typ='text'):
+        f=next(f for f in self.doc['fields'] if f['field']==field)
+        return {'op':'pdf_transfer','file':'Controle_Notas.xlsx','sheet':'Notas','cell':cell,'pdf':self.doc['file'],'sha256':self.doc['sha256'],'backend':'pypdf','selection':{k:f[k] for k in ('page','line','value')}|{'type':typ}}
+    def test_extract_transfer_audit(self):
+        ops=[self.op('nota','A2'),self.op('valor_total','E2','money'),self.op('data_emissao','D2','date')]
+        originals={p.name:p.read_bytes() for p in self.root.iterdir()}
+        result=engine.simulate(self.root,self.inv,{'operations':ops})
+        w=load_workbook(BytesIO(result['outputs']['Controle_Notas.xlsx']))
+        self.assertEqual(w.active['A2'].value,'000123');self.assertEqual(w.active['E2'].value,12345.67);self.assertEqual(w.active['D2'].value.day,3);w.close()
+        self.assertTrue(auditor.verify(self.root,result)['passed'])
+        self.assertEqual(originals,{p.name:p.read_bytes() for p in self.root.iterdir()})
+        with zipfile.ZipFile(engine.export(self.root,result)) as z:
+            audit=json.loads(z.read('auditoria.json'))
+            self.assertIn('Nota_000123.pdf',audit['pdf_sha256']);self.assertEqual(audit['changes'][0]['source']['page'],1)
+    def test_guards(self):
+        op=self.op('nota','A1')
+        with self.assertRaisesRegex(ValueError,'ocupado'):engine.simulate(self.root,self.inv,{'operations':[op]})
+        op=self.op('nota','A2');op['selection']['value']='999999'
+        with self.assertRaisesRegex(ValueError,'literalmente'):engine.simulate(self.root,self.inv,{'operations':[op]})
+        op=self.op('nota','A2');op['sha256']='0'*64
+        with self.assertRaisesRegex(ValueError,'mudou'):engine.simulate(self.root,self.inv,{'operations':[op]})
+        with self.assertRaises(ValueError):pdf_transfer.extract(self.root,'../x.pdf')
