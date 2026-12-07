@@ -11,6 +11,7 @@ const defs={
 };
 let token='',graph,selected=null,pending=null,drag=null,view=[0,0,1100,680],runId=null,running=false,result=null,states={},inventory=[],scanning=false;
 let executionState=null;
+let refreshCopilot=()=>{},onFlowReset=()=>{},lastToast='',lastToastAt=0;
 const clone=x=>JSON.parse(JSON.stringify(x));
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const svg=(tag,attrs={},text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;};
@@ -20,30 +21,31 @@ const get=k=>graph.nodes.find(n=>n.id===k);
 const name=k=>get(k)?.label||k;
 const ports=n=>n.type==='condition'?['yes','no']:n.type==='review'?[]:['out'];
 const portLabel=p=>({out:'Principal',yes:'Sim',no:'Não'}[p]);
-function message(t,bad=false){$('phase').textContent=t;$('phase').classList.toggle('error',bad);}
+function message(t,bad=false){$('phase').textContent=t;$('phase').classList.toggle('error',bad);if(bad||/^(Inventário concluído|Importação concluída|Pacote completo exportado|Fluxo IA carregado)/.test(t))notify(t,bad);}
+function notify(t,bad){const stack=$('toastStack'),now=Date.now();if(!stack||(t===lastToast&&now-lastToastAt<2500))return;lastToast=t;lastToastAt=now;const item=el('div',undefined,'studioToast '+(bad?'toastError':'toastSuccess'));item.append(el('strong',bad?'Atenção':'Concluído'),el('span',t));const close=el('button','×');close.setAttribute('aria-label','Dispensar aviso');close.onclick=()=>item.remove();item.append(close);stack.append(item);while(stack.children.length>3)stack.firstElementChild.remove();setTimeout(()=>item.remove(),5500);}
 function initial(template=false){const a=make('trigger',65,260),b=make(template?'batch':'operation',350,260),c=make('review',655,260);return {version:1,name:template?'Padronização de cabeçalhos':'Novo fluxo',nodes:[a,b,c],edges:[{from:a.id,to:b.id,port:'out'},{from:b.id,to:c.id,port:'out'}]};}
 function invalidate(){executionState=null;result=null;runId=null;states={};$('showReview').disabled=true;$('approve').checked=false;$('export').disabled=true;}
 function changed(){invalidate();draw();inspector();connections();}
-function reset(g){graph=g;selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
-function sync(){for(const k of ['copilotOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';}
+function reset(g){graph=g;onFlowReset();selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
+function sync(){for(const k of ['reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
 async function api(action,data={},blob=false){const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':token},body:JSON.stringify({action,...data})});if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error||m}catch{}throw Error(m);}return blob?r.blob():r.json();}
 function add(type){if(running||scanning)return;if(graph.nodes.length>=40)return message('Limite de 40 nós.',true);if(['trigger','review'].includes(type)&&graph.nodes.some(n=>n.type===type))return message('Já existe este nó obrigatório.',true);const n=make(type,view[0]+view[2]/2-95,view[1]+view[3]/2-40);n.x=Math.max(-4500,Math.min(4500,n.x));n.y=Math.max(-4500,Math.min(4500,n.y));graph.nodes.push(n);selected=n.id;changed();}
-for(const [type,d] of Object.entries(defs)){const b=el('button',undefined,'tile');b.append(el('span',d[2]));const text=el('span',d[0]);text.append(el('small',d[1]));b.append(text);b.onclick=()=>add(type);$('palette').append(b);}
+for(const [type,d] of Object.entries(defs)){const b=el('button',undefined,'tile type-'+type);b.append(el('span',d[2]));const text=el('span',d[0]);text.append(el('small',d[1]));b.append(text);b.onclick=()=>add(type);$('palette').append(b);}
 function point(e){const p=$('canvas').createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform($('canvas').getScreenCTM().inverse());}
 function pos(n,p){return [n.x+190,n.y+(n.type==='condition'?(p==='yes'?30:65):45)];}
 function draw(){
  $('canvas').setAttribute('viewBox',view.join(' '));$('count').textContent=graph.nodes.length+' nós · '+graph.edges.length+' conexões';
  const w=$('wires'),layer=$('nodes');w.replaceChildren();layer.replaceChildren();
  for(const e of graph.edges){const a=get(e.from),b=get(e.to);if(!a||!b)continue;const [x,y]=pos(a,e.port),tx=b.x,ty=b.y+45,k=Math.max(45,Math.abs(tx-x)*.45);w.append(svg('path',{d:'M '+x+' '+y+' C '+(x+k)+' '+y+' '+(tx-k)+' '+ty+' '+tx+' '+ty,class:'wire'}));}
- for(const n of graph.nodes){const g=svg('g',{transform:'translate('+n.x+' '+n.y+')'});const st=states[n.id]?.status||'';const rect=svg('rect',{width:190,height:90,rx:10,class:'nodebox '+(n.id===selected?'selected ':'')+st});
+ for(const n of graph.nodes){const g=svg('g',{transform:'translate('+n.x+' '+n.y+')',class:'type-'+n.type});const st=states[n.id]?.status||'';const rect=svg('rect',{width:190,height:90,rx:10,class:'nodebox '+(n.id===selected?'selected ':'')+st});
  rect.addEventListener('pointerdown',e=>{if(running||scanning||e.button!==0)return;e.preventDefault();const p=point(e);selected=n.id;pending=null;drag={id:n.id,dx:p.x-n.x,dy:p.y-n.y,startX:n.x,startY:n.y};$('canvas').setPointerCapture(e.pointerId);draw();inspector();connections();});
- g.append(rect,svg('rect',{x:13,y:15,width:29,height:29,rx:6,fill:'#e6eee2','pointer-events':'none'}),svg('text',{x:27.5,y:35,'text-anchor':'middle',fill:'#315a3b','font-size':17,'pointer-events':'none'},defs[n.type][2]),svg('text',{x:49,y:27,class:'nodetext'},String(n.label||defs[n.type][0]).slice(0,17)),svg('text',{x:49,y:43,class:'nodesub'},defs[n.type][0]),svg('text',{x:14,y:74,class:'nodesub'},st?({done:'Planejado',running:'Processando',error:'Falhou',skipped:'Ignorado'}[st]||st):'Configurar etapa'));
+ g.append(rect,svg('rect',{x:13,y:15,width:29,height:29,rx:7,class:'nodeGlyphBg','pointer-events':'none'}),svg('text',{x:27.5,y:35,'text-anchor':'middle',class:'nodeGlyph','font-size':17,'pointer-events':'none'},defs[n.type][2]),svg('text',{x:49,y:27,class:'nodetext'},String(n.label||defs[n.type][0]).slice(0,17)),svg('text',{x:49,y:43,class:'nodesub'},defs[n.type][0]),svg('text',{x:14,y:74,class:'nodesub'},st?({done:'Planejado',running:'Processando',error:'Falhou',skipped:'Ignorado'}[st]||st):'Configurar etapa'));
  if(n.type!=='trigger'){const c=svg('circle',{cx:0,cy:45,r:6,class:'nodeport'});c.addEventListener('pointerdown',e=>{e.stopPropagation();if(pending){connect(pending.id,n.id,pending.port);pending=null;draw();}});g.append(c);}
  for(const p of ports(n)){const y=n.type==='condition'?(p==='yes'?30:65):45;const c=svg('circle',{cx:190,cy:y,r:6,class:'nodeport '+(pending?.id===n.id&&pending.port===p?'pending':'')});c.addEventListener('pointerdown',e=>{e.stopPropagation();if(running||scanning)return;pending={id:n.id,port:p};$('hint').textContent='Selecione a entrada do nó de destino.';draw();});g.append(c);if(n.type==='condition')g.append(svg('text',{x:179,y:y-8,class:'porttext','text-anchor':'end'},portLabel(p)));}
  layer.append(g);}
 }
 $('canvas').addEventListener('pointermove',e=>{if(!drag)return;const p=point(e),n=get(drag.id);n.x=Math.max(-4500,Math.min(4500,p.x-drag.dx));n.y=Math.max(-4500,Math.min(4500,p.y-drag.dy));draw();});
-function release(){if(!drag)return;drag=null;draw();}
+function release(){if(!drag)return;drag=null;draw();refreshCopilot();}
 $('canvas').addEventListener('pointerup',release);$('canvas').addEventListener('pointercancel',release);
 function connect(a,b,p){if(running||scanning)return;if(!get(a)||!get(b)||a===b||!ports(get(a)).includes(p)||get(b).type==='trigger'||graph.edges.some(e=>e.from===a&&e.to===b&&e.port===p))return message('Conexão inválida ou duplicada.',true);if(graph.edges.length>=160)return message('Limite de conexões.',true);graph.edges.push({from:a,to:b,port:p});pending=null;$('hint').textContent='Arraste os nós ou clique nas portas para conectar.';changed();}
 function options(select,items,prev){select.replaceChildren(...items.map(([v,t])=>{const o=el('option',t);o.value=v;return o;}));if(items.some(x=>x[0]===prev))select.value=prev;}
@@ -262,48 +264,114 @@ $('execClose').onclick=()=>$('executionDialog').close();
 $('execStart').onclick=()=>{if(!$('path').value.trim()){alert('Conecte a pasta de trabalho antes de simular.');return;} $('run').click();renderExecution();};
 $('execStop').onclick=()=>$('stop').click();
 $('execReview').onclick=()=>{if(!result||running)return;$('executionDialog').close();showReview();};
-let chat={scope:null,messages:[],approved:[],proposal:null,base:null,undo:null,busy:false};
+
+let chat={scope:null,messages:[],approved:[],proposal:null,base:null,undo:null,busy:false,epoch:0,instruction:'',internal:false};
 const chatFields=['chatProvider','chatModel','chatKey','chatPrompt','chatDiscovery','chatConsent'];
+const chatPrefKey='automation-studio.copilot.ui.v1';
+function readChatPrefs(){try{const p=JSON.parse(localStorage.getItem(chatPrefKey)||'{}');return p&&typeof p==='object'?p:{};}catch{return {};}}
+const pref=readChatPrefs();
+let dock={open:pref.open===true,pinned:pref.pinned!==false,width:Number.isFinite(pref.width)?Math.max(320,Math.min(540,pref.width)):400,minimized:false};
 function chatPath(){return $('path').value.trim();}
 function chatFingerprint(){return JSON.stringify(graph);}
-function chatInvalidate(){chat.proposal=null;chat.base=null;$('chatApply').disabled=true;$('chatDiff').hidden=true;}
+function chatReady(){return Boolean(token&&chatPath()&&inventory.some(f=>!f.error&&f.sheets?.length)&&!running&&!scanning);}
+function persistChatPrefs(){try{localStorage.setItem(chatPrefKey,JSON.stringify({open:dock.open,pinned:dock.pinned,width:dock.width,provider:$('chatProvider').value,model:$('chatModel').value.trim().slice(0,100)}));}catch{}}
+function chatSettings(open){$('chatSettingsPanel').hidden=!open;$('chatSettings').setAttribute('aria-expanded',String(open));if(open&&!chat.busy)$('chatProvider').focus();}
+function dockRender(){
+ const panel=$('copilotDialog');panel.hidden=!dock.open;panel.classList.toggle('floating',!dock.pinned);
+ document.body.classList.toggle('copilot-open',dock.open);document.body.classList.toggle('copilot-pinned',dock.pinned);
+ document.documentElement.style.setProperty('--copilot-width',dock.width+'px');
+ $('chatResize').setAttribute('aria-valuemin','320');$('chatResize').setAttribute('aria-valuemax','540');$('chatResize').setAttribute('aria-valuenow',String(dock.width));
+ $('copilotOpen').setAttribute('aria-expanded',String(dock.open));$('copilotOpen').classList.toggle('active',dock.open);
+ $('copilotOpen').querySelector('span').textContent=dock.minimized?'Copilot · restaurar':'Copilot';
+ $('chatPin').setAttribute('aria-pressed',String(dock.pinned));$('chatPin').title=dock.pinned?'Soltar painel':'Fixar painel';$('chatPin').setAttribute('aria-label',$('chatPin').title);
+ persistChatPrefs();
+}
+function chatInvalidate(){chat.proposal=null;chat.base=null;}
+function chatClear(){chat.epoch++;chat.messages=[];chat.approved=[];chat.undo=null;chatInvalidate();$('chatConsent').checked=false;$('chatKey').value='';}
+let renderedMessages=null,renderedProposal=undefined;
 function chatRender(){
  $('chatScope').textContent=(graph?.name||'Fluxo')+' · '+(graph?.nodes?.length||0)+' nós';
- $('chatMessages').replaceChildren(...chat.messages.map(m=>{const b=el('div',undefined,'chatMessage '+m.role);b.append(el('small',m.role==='user'?'Você':'Copilot'),el('p',m.text));return b;}));
- $('chatUndo').disabled=chat.busy||!chat.undo;$('chatApply').disabled=chat.busy||!chat.proposal;
- const box=$('chatDiff');box.replaceChildren();box.hidden=!chat.proposal;
- if(chat.proposal){const c=chat.proposal.comparison;box.append(el('h3','Comparação da proposta'));
-  if(c){box.append(el('p',c.before_name+' → '+c.after_name),el('p',c.unchanged+' configurações preservadas · '+c.removed.length+' removidas/alteradas · '+c.added.length+' novas/alteradas. '+(c.sequence_changed?'Sequência ou configuração alterada.':'Sequência de operações preservada.')));
-   for(const [label,rows] of [['Removidas ou substituídas',c.removed],['Adicionadas ou modificadas',c.added]]){if(!rows.length)continue;const details=el('details');details.append(el('summary',label+' ('+rows.length+')'),el('pre',JSON.stringify(rows,null,2)));box.append(details);}
-  }
-  box.append(el('p',chat.proposal.operations+' operações · '+chat.proposal.files+' arquivos · '+chat.proposal.changes+' alterações · '+chat.proposal.overwrites+' substituições previstas.'));
+ $('chatModelLabel').textContent=($('chatModel').value.trim()||'Configurar modelo');
+ const lock=chat.busy||running||scanning;
+ $('chatSend').disabled=lock||!chatReady();$('chatUndo').disabled=lock||!chat.undo;
+ $('chatApply').disabled=lock||!chat.proposal||!chatReady();$('chatDiscard').disabled=lock||!chat.proposal;
+ $('chatReset').disabled=chat.busy;$('chatExample').disabled=lock;
+ for(const k of chatFields)$(k).disabled=chat.busy;
+ $('chatSettingsDone').disabled=chat.busy;
+ $('chatSend').classList.toggle('isLoading',chat.busy);
+ $('chatSend').setAttribute('aria-busy',String(chat.busy));
+ $('chatEmpty').hidden=chat.messages.length>0;
+ const signature=JSON.stringify(chat.messages);
+ if(signature!==renderedMessages){
+  renderedMessages=signature;
+  $('chatMessages').replaceChildren(...chat.messages.map(m=>{const b=el('div',undefined,'chatMessage '+m.role);b.append(el('small',m.role==='user'?'Você':'Copilot'),el('p',m.text));return b;}));
+  const scroll=$('chatMessages').parentElement;scroll.scrollTop=scroll.scrollHeight;
  }
+ const box=$('chatDiff');box.hidden=!chat.proposal;$('chatProposalActions').hidden=!chat.proposal;
+ if(renderedProposal!==chat.proposal){
+  renderedProposal=chat.proposal;box.replaceChildren();
+  if(chat.proposal){const c=chat.proposal.comparison;box.append(el('span','PROPOSTA VALIDADA','proposalLabel'),el('h3','Comparação entre versões'));
+   if(c){box.append(el('p',c.before_name+' → '+c.after_name));const metrics=el('div',undefined,'proposalMetrics');for(const [value,label] of [[c.unchanged,'Preservadas'],[c.removed.length,'Removidas'],[c.added.length,'Adicionadas']]){const metric=el('div');metric.append(el('strong',String(value)),el('small',label));metrics.append(metric);}box.append(metrics,el('p',c.sequence_changed?'Sequência ou configuração alterada.':'Sequência de operações preservada.'));
+    for(const [label,rows] of [['Removidas ou substituídas',c.removed],['Adicionadas ou modificadas',c.added]]){if(!rows.length)continue;const details=el('details');details.append(el('summary',label+' ('+rows.length+')'),el('pre',JSON.stringify(rows,null,2)));box.append(details);}
+   }
+   box.append(el('p',chat.proposal.operations+' operações · '+chat.proposal.files+' arquivos · '+chat.proposal.changes+' alterações · '+chat.proposal.overwrites+' substituições previstas.'));
+  }
+ }
+ if(!chatReady()&&!lock)$('chatStatus').textContent='Conecte e inventarie a pasta para conversar.';
 }
-function chatSetBusy(busy){chat.busy=busy;for(const k of chatFields)$(k).disabled=busy;for(const k of ['chatSend','chatReset','chatClose'])$(k).disabled=busy;chatRender();}
-function chatAdd(role,text){chat.messages.push({role,text});if(chat.messages.length>40)chat.messages.splice(0,chat.messages.length-40);chatRender();$('chatMessages').scrollTop=$('chatMessages').scrollHeight;}
-function chatClear(){chat.messages=[];chat.approved=[];chat.undo=null;chatInvalidate();$('chatConsent').checked=false;$('chatKey').value='';chatRender();}
-$('copilotOpen').onclick=()=>{if(running||scanning||chat.busy)return;if(!inventory.length||!chatPath()){alert('Inventarie a pasta antes de abrir o Copilot.');return;}
- if(chat.scope!==chatPath()){chatClear();chat.scope=chatPath();}
- if(chat.base&&chat.base!==chatFingerprint())chatInvalidate();
+function chatAdd(role,text){chat.messages.push({role,text});if(chat.messages.length>40)chat.messages.splice(0,chat.messages.length-40);chatRender();}
+refreshCopilot=()=>{
+ if(chat.scope!==chatPath()){chatClear();chat.scope=chatPath();$('chatStatus').textContent='Pasta alterada. Configure o contexto novamente.';}
+ if(chat.base&&chat.base!==chatFingerprint()){chatInvalidate();$('chatConsent').checked=false;$('chatStatus').textContent='Fluxo alterado. A proposta anterior foi descartada.';}
  if(chat.undo&&chat.undo.after!==chatFingerprint()){chat.undo=null;chat.approved=[];}
- $('chatConsent').checked=false;$('chatKey').value='';chatRender();$('copilotDialog').showModal();
+ chatRender();
 };
-$('chatClose').onclick=()=>{if(!chat.busy)$('copilotDialog').close();};
-$('copilotDialog').addEventListener('cancel',e=>{if(chat.busy)e.preventDefault();});
-$('copilotDialog').addEventListener('close',()=>{$('chatKey').value='';$('chatConsent').checked=false;});
-$('chatReset').onclick=()=>{if(confirm('Limpar conversa e versão anterior desta sessão? O fluxo atual permanece.'))chatClear();};
-for(const k of ['chatProvider','chatModel','chatDiscovery','chatPrompt'])$(k).addEventListener('input',()=>{$('chatConsent').checked=false;});
+onFlowReset=()=>{if(!chat.internal){chatClear();$('chatStatus').textContent='Novo fluxo carregado. Converse com a versão atual.';}};
+function openChat(open,minimized=false){dock.open=open;dock.minimized=minimized;if(!open){chatSettings(false);$('chatKey').value='';$('chatConsent').checked=false;}refreshCopilot();dockRender();}
+$('copilotOpen').onclick=()=>openChat(!dock.open);
+$('chatClose').onclick=()=>openChat(false);
+$('chatMinimize').onclick=()=>openChat(false,true);
+$('chatPin').onclick=()=>{dock.pinned=!dock.pinned;dockRender();};
+$('chatSettings').onclick=()=>chatSettings($('chatSettingsPanel').hidden);
+$('chatSettingsClose').onclick=()=>$('chatSettingsDone').click();
+$('chatSettingsDone').onclick=()=>{chatSettings(false);persistChatPrefs();$('chatPrompt').focus();};
+$('chatReset').onclick=()=>{if(!chat.busy&&confirm('Limpar conversa e versão anterior desta sessão? O fluxo atual permanece.')){chatClear();$('chatStatus').textContent='Conversa limpa.';chatRender();}};
+$('chatExample').onclick=()=>{$('chatPrompt').value='Altere somente o nome do arquivo de saída. Preserve todas as demais operações.';$('chatConsent').checked=false;$('chatPrompt').focus();};
+$('chatDiscard').onclick=()=>{if(chat.busy)return;chatInvalidate();$('chatStatus').textContent='Proposta descartada. Fluxo preservado.';chatRender();};
+const envNames={gemini:'GEMINI_API_KEY',groq:'GROQ_API_KEY',openai:'OPENAI_API_KEY'};
+function updateChatEnv(){$('chatEnv').textContent='Deixe vazio para usar '+envNames[$('chatProvider').value]+' do servidor.';}
+if(Object.hasOwn(envNames,pref.provider))$('chatProvider').value=pref.provider;
+$('chatModel').value=typeof pref.model==='string'?pref.model.slice(0,100):'gemini-3.6-flash';
+updateChatEnv();
+$('chatProvider').onchange=()=>{$('chatKey').value='';$('chatModel').value='';$('chatConsent').checked=false;updateChatEnv();persistChatPrefs();chatRender();};
+$('chatModel').addEventListener('change',()=>{persistChatPrefs();chatRender();});
+for(const k of ['chatModel','chatDiscovery','chatPrompt','chatKey'])$(k).addEventListener('input',()=>{$('chatConsent').checked=false;});
 $('chatSend').onclick=async()=>{
- if(chat.busy)return;const prompt=$('chatPrompt').value.trim();
- if(!prompt||!$('chatModel').value.trim()||!$('chatConsent').checked){$('chatStatus').textContent='Informe a instrução, o modelo e autorize o contexto.';return;}
- if(chat.scope!==chatPath()){chatClear();$('chatStatus').textContent='Pasta alterada. Reabra o Copilot.';return;}
- chatInvalidate();const base=chatFingerprint();chatAdd('user',prompt);chatSetBusy(true);$('chatStatus').textContent='Gerando e simulando proposta...';
+ if(chat.busy||!chatReady())return;
+ const prompt=$('chatPrompt').value.trim();
+ if(!prompt){$('chatStatus').textContent='Escreva uma instrução.';$('chatPrompt').focus();return;}
+ if(!$('chatModel').value.trim()||!$('chatConsent').checked){$('chatStatus').textContent='Confirme modelo e autorização nas configurações.';chatSettings(true);return;}
+ refreshCopilot();
+ if(!$('chatConsent').checked){chatSettings(true);return;}
+ chatInvalidate();const base=chatFingerprint(),epoch=chat.epoch,path=chatPath();
+ const payload={path,provider:$('chatProvider').value,model:$('chatModel').value.trim(),key:$('chatKey').value.trim(),prompt,consent:true,discovery:$('chatDiscovery').checked,current_graph:clone(graph),copilot_history:chat.approved.slice(-5)};
+ $('chatKey').value='';$('chatConsent').checked=false;chatSettings(false);chat.busy=true;chatAdd('user',prompt);$('chatStatus').textContent='Gerando e simulando proposta…';
  try{
-  const proposal=await api('ai_build',{path:chatPath(),provider:$('chatProvider').value,model:$('chatModel').value.trim(),key:$('chatKey').value.trim(),prompt,consent:true,discovery:$('chatDiscovery').checked,current_graph:clone(graph),copilot_history:chat.approved.slice(-5)});
-  if(base!==chatFingerprint()||chat.scope!==chatPath())throw Error('Fluxo ou pasta alterados; proposta descartada.');
-  chat.proposal=proposal;chat.base=base;chat.instruction=prompt;chatAdd('assistant','Proposta validada pelo motor. Compare as configurações e escolha se deseja aplicar.');$('chatStatus').textContent='Nenhum arquivo ou fluxo foi alterado.';
- }catch(e){chatAdd('assistant','Não foi possível gerar a proposta: '+e.message);$('chatStatus').textContent='Fluxo atual preservado.';}
- finally{$('chatKey').value='';$('chatConsent').checked=false;chatSetBusy(false);}
+  const proposal=await api('ai_build',payload);
+  if(epoch!==chat.epoch||base!==chatFingerprint()||path!==chatPath()||running||scanning){if(epoch===chat.epoch)chatAdd('assistant','O fluxo ou a pasta mudou durante a consulta. A proposta foi descartada.');return;}
+  chat.proposal=proposal;chat.base=base;chat.instruction=prompt;chatAdd('assistant','Proposta validada pelo motor. Confira as diferenças antes de aplicar.');$('chatStatus').textContent='Proposta pronta. Nenhum original foi alterado.';
+ }catch(e){if(epoch===chat.epoch){chatAdd('assistant','Não foi possível gerar a proposta: '+e.message);$('chatStatus').textContent='Fluxo atual preservado.';}}
+ finally{payload.key='';chat.busy=false;refreshCopilot();}
 };
-$('chatApply').onclick=()=>{if(chat.busy||!chat.proposal||chat.base!==chatFingerprint()||chat.scope!==chatPath())return;if(!confirm('Aplicar a proposta e substituir o fluxo atual?'))return;const old=clone(graph),next=chat.proposal.graph,history=chat.approved.slice();const instruction=chat.instruction;reset(next);$('fit').click();chat.undo={graph:old,after:chatFingerprint(),history};chat.approved=[...chat.approved,instruction].slice(-5);chatInvalidate();$('chatPrompt').value='';chatAdd('assistant','Versão aplicada ao editor. Simule o fluxo para revisar os resultados.');};
-$('chatUndo').onclick=()=>{if(chat.busy||!chat.undo||chat.undo.after!==chatFingerprint())return;if(!confirm('Restaurar a versão anterior do fluxo?'))return;const old=chat.undo;reset(old.graph);$('fit').click();chat.approved=old.history;chat.undo=null;chatInvalidate();chatAdd('assistant','Versão anterior restaurada.');};
+$('chatPrompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('chatSend').click();}});
+function chatReplace(next){chat.internal=true;try{reset(next);$('fit').click();}finally{chat.internal=false;}}
+$('chatApply').onclick=()=>{if(chat.busy||!chatReady()||!chat.proposal||chat.base!==chatFingerprint()||chat.scope!==chatPath())return;if(!confirm('Aplicar a proposta e substituir o fluxo atual?'))return;const old=clone(graph),next=chat.proposal.graph,history=chat.approved.slice(),instruction=chat.instruction;chatInvalidate();chat.undo=null;chatReplace(next);chat.undo={graph:old,after:chatFingerprint(),history};chat.approved=[...history,instruction].slice(-5);$('chatPrompt').value='';$('chatStatus').textContent='Versão aplicada ao editor.';chatAdd('assistant','Versão aplicada. Simule o fluxo para revisar os resultados.');};
+$('chatUndo').onclick=()=>{if(chat.busy||running||scanning||!chat.undo||chat.undo.after!==chatFingerprint())return;if(!confirm('Restaurar a versão anterior do fluxo?'))return;const old=chat.undo;chat.undo=null;chatInvalidate();chatReplace(old.graph);chat.approved=old.history;$('chatStatus').textContent='Versão anterior restaurada.';chatAdd('assistant','Versão anterior restaurada.');};
+const resizeHandle=$('chatResize');let resizeStart=null;
+function resizeChat(width){dock.width=Math.max(320,Math.min(540,Math.round(width)));dockRender();}
+resizeHandle.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();resizeStart={x:e.clientX,width:$('copilotDialog').getBoundingClientRect().width};resizeHandle.setPointerCapture(e.pointerId);document.body.classList.add('resizing-copilot');});
+resizeHandle.addEventListener('pointermove',e=>{if(resizeStart)resizeChat(resizeStart.width+resizeStart.x-e.clientX);});
+function endResize(){resizeStart=null;document.body.classList.remove('resizing-copilot');}
+resizeHandle.addEventListener('pointerup',endResize);resizeHandle.addEventListener('pointercancel',endResize);resizeHandle.addEventListener('lostpointercapture',endResize);
+resizeHandle.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();resizeChat(dock.width+(e.key==='ArrowLeft'?20:-20));}});
+chat.scope=chatPath();dockRender();refreshCopilot();
