@@ -32,3 +32,49 @@ dialog{border-radius:15px;box-shadow:0 24px 90px #22264438;color:var(--ink);back
  body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}header{flex:none}.layout{flex:1;height:auto;min-height:0;grid-template-columns:175px minmax(0,1fr) 220px}.layout>main{min-height:0}.stage{min-height:120px}.copilot-open.copilot-pinned .layout{grid-template-columns:155px minmax(0,1fr) 185px min(var(--copilot-width),36vw)}#copilotDialog{position:relative;grid-column:auto;height:auto;border-top:0;border-left:1px solid var(--line)}#copilotDialog.floating{position:absolute;inset:0 0 0 auto;width:min(var(--copilot-width),42vw);height:auto}.copilotResize,#chatPin{display:block}.copilotConversation{padding:14px 10px}.copilotComposer{padding:10px}.copilotSettings{left:10px;right:10px;width:auto}.copilotHeader{padding:10px 8px}.copilotTools .iconButton{width:25px}
 }
 .studioToast{pointer-events:none}.studioToast button{pointer-events:auto}
+
+/* Native scrollbars — compact, consistent with the Studio theme.
+   No overflow or scroll behavior is changed. */
+:root {
+  --scroll-thumb: #bfc5d9;
+  --scroll-hover: #9393c3;
+  --scroll-active: #7775b6;
+  --scroll-track: transparent;
+}
+:where(.library,.inspector,.bottom,#inventory,.copilotConversation,.copilotSettings,dialog,.aiBody,#diff,#livePreview,#auditPanel,.sheetGrid,#execEvents,.execBody,#discoveryTree,.discoveryBlock,pre,textarea) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+:where(.library,.inspector,.bottom,#inventory,.copilotConversation,.copilotSettings,dialog,.aiBody,#diff,#livePreview,#auditPanel,.sheetGrid,#execEvents,.execBody,#discoveryTree,.discoveryBlock,pre,textarea):hover {
+  scrollbar-color: var(--scroll-hover) var(--scroll-track);
+}
+@supports selector(::-webkit-scrollbar) {
+  :where(.library,.inspector,.bottom,#inventory,.copilotConversation,.copilotSettings,dialog,.aiBody,#diff,#livePreview,#auditPanel,.sheetGrid,#execEvents,.execBody,#discoveryTree,.discoveryBlock,pre,textarea) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  :where(.library,.inspector,.bottom,#inventory,.copilotConversation,.copilotSettings,dialog,.aiBody,#diff,#livePreview,#auditPanel,.sheetGrid,#execEvents,.execBody,#discoveryTree,.discoveryBlock,pre,textarea)::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+  ::-webkit-scrollbar-track { background: var(--scroll-track); }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: 999px;
+    min-height: 28px;
+    min-width: 28px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-hover); }
+  ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-active); }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+}
+@media (forced-colors: active) {
+  :where(.library,.inspector,.bottom,#inventory,.copilotConversation,.copilotSettings,dialog,.aiBody,#diff,#livePreview,#auditPanel,.sheetGrid,#execEvents,.execBody,#discoveryTree,.discoveryBlock,pre,textarea) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  ::-webkit-scrollbar-thumb { background: ButtonText; }
+}
