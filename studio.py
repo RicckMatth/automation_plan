@@ -69,8 +69,11 @@ def action():
     try:
         d=request.get_json(); op=d.get('action')
         if op=='library_list': return jsonify(flows=studio_store.list_flows(),history=studio_store.history())
-        if op=='library_save': return jsonify(id=studio_store.save(d['graph'],d.get('project','Geral')))
-        if op=='library_load': return jsonify(graph=studio_store.load(d['id']))
+        if op=='library_save':
+            path=d.get('path','')
+            if path: path=str(engine.scan(path)[0])
+            return jsonify(id=studio_store.save(d['graph'],d.get('project','Geral'),path))
+        if op=='library_load': return jsonify(graph=studio_store.load(d['id']),path=studio_store.source_path(d['id']))
         if op=='library_delete':
             studio_store.delete(d['id']); return jsonify(ok=True)
         if op=='ai_build':
