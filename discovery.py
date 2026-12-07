@@ -26,6 +26,25 @@ def kind(c):
     if type(c.value) in (int,float): return 'number'
     return 'text'
 
+# Recognize lexical shapes without parsing, changing, or exposing source values.
+# Invalid calendar dates are intentionally date-shaped candidates for cleaning.
+def text_shape(cell):
+    if cell.data_type!='s' or not isinstance(cell.value,str):return None
+    v=cell.value.strip()
+    if not v or len(v)>160:return None
+    if re.fullmatch(r'[0-9]{2}/[0-9]{2}/[0-9]{4}',v):return 'text_date_dmy'
+    if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',v):return 'text_date_iso'
+    if re.fullmatch(r'0[0-9]+',v):return 'text_leading_zero'
+    if re.fullmatch(r'-?\s*(?:R\$\s*)?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:\.[0-9]{3})+)(?:,[0-9]+)?',v):return 'text_number_ptbr'
+    if re.fullmatch(r'[+-]?[0-9]+(?:[.,][0-9]+)?',v):return 'text_numeric_other'
+    return None
+
+def strong_record(cell):
+    return kind(cell) in ('number','date','formula') or text_shape(cell) in ('text_date_dmy','text_date_iso','text_number_ptbr','text_numeric_other')
+
+def record_like(cell):
+    return strong_record(cell) or text_shape(cell)=='text_leading_zero'
+
 def address(a,b,c,d):
     return f'{get_column_letter(a)}{b}:{get_column_letter(c)}{d}'
 
@@ -38,7 +57,8 @@ def block(sheet,a,h,c,end,method,notes):
     cols=[]
     for i,cell in enumerate(headers,a):
         counts=Counter(kind(sheet.cell(r,i)) for r in range(h+1,end+1))
-        cols.append({'header_cell':cell.coordinate,'label':str(cell.value)[:160] if present(cell) else None,'column':get_column_letter(i),'data_range':address(i,h+1,i,end) if end>h else None,'types':dict(counts)})
+        shapes=Counter(shape for r in range(h+1,end+1) if (shape:=text_shape(sheet.cell(r,i))) is not None)
+        cols.append({'header_cell':cell.coordinate,'label':str(cell.value)[:160] if present(cell) else None,'column':get_column_letter(i),'data_range':address(i,h+1,i,end) if end>h else None,'types':dict(counts),'text_hints':dict(shapes)})
     return {'method':method,'header_row':h,'header_range':address(a,h,c,h),'data_range':address(a,h+1,c,end) if end>h else None,'data_rows':max(0,end-h),'columns':cols,'notes':notes}
 
 def profile(sheet):
@@ -62,17 +82,19 @@ def profile(sheet):
             if len(occupied)<2 or occupied[-1]-occupied[0]+1!=len(occupied):continue
             a,c=occupied[0],occupied[-1]
             labels=[row[k-1] for k in occupied]
-            if total_row(labels) or any(kind(x)!='text' for x in labels):continue
+            if total_row(labels) or any(kind(x)!='text' or record_like(x) for x in labels):continue
             if any(len(str(x.value))>160 for x in labels) or len({normalized(x.value) for x in labels})!=len(labels):continue
             next_row=[sheet.cell(h+1,k) for k in range(a,c+1)]
-            if total_row(next_row) or sum(present(x) for x in next_row)<2 or not any(kind(x) in ('number','date','formula') for x in next_row):continue
+            if total_row(next_row) or sum(present(x) for x in next_row)<2 or not any(strong_record(x) for x in next_row):continue
             end=h; notes=[]
+            if not any(kind(x) in ('number','date','formula') for x in next_row):
+                notes.append('Primeira linha de dados reconhecida por formatos textuais de números/datas; confirme a estrutura.')
             for r in range(h+1,sheet.max_row+1):
                 body=[sheet.cell(r,k) for k in range(a,c+1)]
                 if not any(present(x) for x in body) or total_row(body):
                     notes.append('Intervalo encerrado antes de linha vazia ou total, na linha '+str(r)+'.')
                     break
-                if all(kind(x)=='text' for x in body if present(x)):
+                if all(kind(x)=='text' for x in body if present(x)) and not any(record_like(x) for x in body):
                     notes.append('Intervalo encerrado antes de possível cabeçalho ou nota na linha '+str(r)+'.')
                     break
                 end=r
@@ -116,6 +138,6 @@ def discover(root,inventory):
                     groups[signature].append({'file':item['file'],'sheet':s.title})
             result.append({'file':item['file'],'sheets':sheets})
         finally:w.close()
-    report={'files':result,'skipped':[i['file'] for i in inventory if i.get('error')],'similar_groups':[{'members':members,'header_range':sig[1],'data_range':sig[2]} for sig,members in groups.items() if len(members)>1],'scope':'Rótulos prováveis de cabeçalho, endereços e contagens por tipo. Não inclui valores das linhas de dados. Heurísticas não garantem significado semântico.'}
+    report={'files':result,'skipped':[i['file'] for i in inventory if i.get('error')],'similar_groups':[{'members':members,'header_range':sig[1],'data_range':sig[2]} for sig,members in groups.items() if len(members)>1],'scope':'Rótulos prováveis de cabeçalho, endereços, contagens por tipo e indícios de formatos textuais (não confirmam validade nem autorizam conversão). Não inclui valores das linhas de dados; cabeçalhos candidatos podem conter dados. Heurísticas não garantem significado semântico.'}
     if len(json.dumps(report,ensure_ascii=False).encode())>MAX_CONTEXT: raise ValueError('Auto Discovery: relatório extenso demais. Selecione uma subpasta.')
     return report

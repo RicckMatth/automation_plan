@@ -36,6 +36,47 @@ class DiscoveryTests(unittest.TestCase):
             return {'name':'Teste','steps':[{'type':'operation','config':{'operations':[{'op':'formula','file':'Receitas_2025.xlsx','sheet':'Receitas','cell':'D1','formula':'=SUM(B2:B4)'}]}}]}
         self.assertEqual(ai_builder.generate(data,invoke)['operations'],1)
         with self.assertRaises(ValueError):ai_builder.generate({**data,'consent':False},lambda *a:self.fail('Provider called'))
+    def test_dirty_text_values_discovery_and_ai(self):
+        from scripts.create_cleaning_demo import create
+        folder=create(self.root/'dirty')
+        root,inv=engine.scan(folder)
+        report=discovery.discover(root,inv)
+        sheet=report['files'][0]['sheets'][0]
+        self.assertEqual(len(sheet['tables']),1)
+        table=sheet['tables'][0]
+        self.assertEqual(table['header_range'],'A1:D1')
+        self.assertEqual(table['data_range'],'A2:D8')
+        cols=table['columns']
+        self.assertEqual(cols[2]['data_range'],'C2:C8')
+        self.assertEqual(cols[2]['text_hints']['text_number_ptbr'],3)
+        self.assertEqual(cols[2]['text_hints']['text_leading_zero'],1)
+        self.assertEqual(cols[3]['text_hints']['text_date_dmy'],4)
+        self.assertEqual(cols[3]['text_hints']['text_date_iso'],1)
+        raw=json.dumps(report,ensure_ascii=False)
+        for value in ('1.234,56','0007','31/02/2026','Taxa A'):
+            self.assertNotIn(value,raw)
+        data={'path':str(root),'provider':'gemini','model':'test','key':'fake','prompt':'Limpe categorias, moeda e datas brasileiras. Preserve códigos.','consent':True,'discovery':True}
+        def invoke(p,m,k,context):
+            self.assertEqual(context['discovery']['files'][0]['sheets'][0]['tables'][0]['data_range'],'A2:D8')
+            self.assertNotIn('1.234,56',json.dumps(context))
+            ops=[{'op':'clean','file':'Dados_Sujos.xlsx','sheet':'Dados','range':addr,'rule':rule} for addr,rule in [('B2:B8','trim'),('C2:C8','number_ptbr'),('D2:D8','date_dmy')]]
+            return {'name':'Limpeza','steps':[{'type':'operation','config':{'operations':ops}}]}
+        result=ai_builder.generate(data,invoke)
+        self.assertEqual(result['changes'],9)
+        self.assertEqual(result['operations'],3)
+        with self.assertRaisesRegex(ValueError,'Auto Discovery encontrou 1 bloco'):
+            ai_builder.generate(data,lambda *args:{'steps':[]})
+    def test_text_shapes_do_not_swallow_totals_or_plain_text_notes(self):
+        w=Workbook();s=w.active
+        s.append(['Código','Valor','Data'])
+        s.append(['001','R$ 1.234,56','31/01/2026'])
+        s.append(['002','250,00','31/02/2026'])
+        s.append(['TOTAL GERAL','1.484,56',None])
+        s.append(['Nota','Conferir',None])
+        p=discovery.profile(s)
+        self.assertEqual(p['tables'][0]['data_range'],'A2:C3')
+        self.assertEqual(p['tables'][0]['header_range'],'A1:C1')
+        w.close()
     def test_identical_groups(self):
         w=Workbook();s=w.active;s.title='Receitas';s.append(['Mês','Receita','Despesa'])
         for i in range(1,4):s.append([i,10*i,5*i])

@@ -80,3 +80,24 @@ dialog{border-radius:15px;box-shadow:0 24px 90px #22264438;color:var(--ink);back
 }
 
 #qualityDialog{width:min(920px,96vw);max-width:96vw}.qualityFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}.qualityMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}.qualityMetrics>div{padding:12px;border:1px solid var(--line);border-radius:9px;background:#f6f6fc}.qualityMetrics strong,.qualityMetrics small{display:block}.qualityMetrics strong{font-size:22px;color:var(--accent)}.qualityMetrics small{font-size:11px;color:var(--muted)}.qualityTable{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:9px}.qualityTable table{width:100%;table-layout:fixed}.qualityTable td{overflow-wrap:anywhere}#qualityResult details{padding:10px;background:#f6f6fc;border-radius:8px;margin:8px 0}@media(max-width:600px){.qualityFields{grid-template-columns:1fr}}
+
+/* Compact, native collapsible groups. Contents remain mounted and usable. */
+.library .sideSection{border-bottom:1px solid var(--line);margin:0;padding:0;min-width:0}
+.library .sideSection>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 12px;cursor:pointer;list-style:none;user-select:none;transition:background .18s,color .18s}
+.library .sideSection>summary::-webkit-details-marker{display:none}
+.library .sideSection>summary:hover{background:#f5f5fc}
+.library .sideSection[open]>summary{background:#f8f8fd}
+.sideSectionText{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sideSectionKicker{font-size:9px;font-weight:700;letter-spacing:.1em;color:#798199}
+.sideSectionText strong{font-size:13px;font-weight:700;color:var(--ink);line-height:1.35}
+.sideSectionText small{font-size:10px;font-weight:400;color:var(--muted)}
+.sideChevron{flex:none;color:#727b96;transition:transform .22s var(--ease)}
+.sideSection[open] .sideChevron{transform:rotate(180deg);color:var(--accent)}
+.sideSectionBody{min-width:0;padding:5px 12px 13px}
+.sideSection[open]>.sideSectionBody{animation:smallEnter .18s var(--ease)}
+#sectionLibrary .sideSectionBody{padding:4px 0 8px}
+#sectionSource .sideSectionBody>label{margin-top:6px}
+#sectionSource .sideSectionBody p,#sectionTemplates .sideSectionBody p{font-size:11px;line-height:1.5;margin-bottom:8px}
+#sectionSource .wide,#sectionTemplates .wide{font-size:12px;padding:8px 9px;margin-top:6px;white-space:normal}
+#sectionTemplates .wide{text-align:left}
+@media(prefers-reduced-motion:reduce){.sideChevron,.sideSectionBody{transition:none!important;animation:none!important}}

@@ -96,7 +96,7 @@ function showCopilotMode(){const enabled=$('copilotMode').checked;$('aiGenerate'
 function aiNote(msg,error=false){$('aiStatus').textContent=msg;$('aiStatus').classList.toggle('error',error);}
 function aiReset(){aiProposal=null;$('aiProposal').hidden=true;$('aiApply').disabled=true;}
 function aiSheets(){const f=inventory.find(x=>x.file===$('aiFile').value);options($('aiSheet'),(f?.sheets||[]).map(s=>[s.name,s.name]));}
-$('aiOpen').onclick=()=>{if(running||scanning)return;if(!inventory.length||!$('path').value.trim()){message('Inventarie a pasta antes de criar com IA.',true);alert('Conecte a pasta de trabalho e clique em Inventariar arquivos. Seu fluxo permanece carregado.');$('path').focus();return;}setAiBusy(false);aiReset();$('aiConsent').checked=false;$('copilotMode').checked=false;$('aiDiscovery').checked=false;showCopilotMode();$('aiSample').checked=false;$('aiSampleFields').hidden=true;$('aiKey').value='';options($('aiFile'),inventory.filter(f=>!f.error).map(f=>[f.file,f.file]));aiSheets();aiNote('');$('aiBuilder').showModal();};
+$('aiOpen').onclick=()=>{if(running||scanning)return;if(!inventory.length||!$('path').value.trim()){message('Inventarie a pasta antes de criar com IA.',true);alert('Conecte a pasta de trabalho e clique em Inventariar arquivos. Seu fluxo permanece carregado.');$('sectionSource').open=true;$('path').focus();return;}setAiBusy(false);aiReset();$('aiConsent').checked=false;$('copilotMode').checked=false;$('aiDiscovery').checked=false;showCopilotMode();$('aiSample').checked=false;$('aiSampleFields').hidden=true;$('aiKey').value='';options($('aiFile'),inventory.filter(f=>!f.error).map(f=>[f.file,f.file]));aiSheets();aiNote('');$('aiBuilder').showModal();};
 $('aiClose').onclick=()=>{if(!aiBusy)$('aiBuilder').close();};
 $('aiBuilder').addEventListener('cancel',e=>{if(aiBusy)e.preventDefault();});
 $('aiBuilder').addEventListener('close',()=>{$('aiKey').value='';});
@@ -175,7 +175,7 @@ $('auditRun').onclick=async()=>{
 $('copilotMode').onchange=()=>{$('aiConsent').checked=false;aiReset();showCopilotMode();aiNote('Modo alterado. Confirme novamente a autorização de envio.');};
 async function loadLibrary(){
  const d=await api('library_list');$('libraryItems').replaceChildren();
- for(const f of d.flows){const row=el('div',undefined,'libRow');const label=el('span',f.project+' / '+f.name);const open=el('button','Carregar');open.onclick=async()=>{if(!confirm('Substituir fluxo atual?'))return;try{const x=await api('library_load',{id:f.id});reset(x.graph);$('fit').click();$('libraryDialog').close();if(x.path){$('path').value=x.path;inventory=[];await $('scan').onclick();}else if(!inventory.length&&$('path').value.trim()){await $('scan').onclick();}else if(!inventory.length){message('Fluxo recuperado. Conecte a pasta de trabalho antes de usar IA.',true);$('path').focus();}}catch(e){$('libraryStatus').textContent=e.message;}};const del=el('button','Excluir');del.onclick=async()=>{if(confirm('Excluir esta cópia salva?'))try{await api('library_delete',{id:f.id});await loadLibrary();}catch(e){$('libraryStatus').textContent=e.message;}};row.append(label,open,del);$('libraryItems').append(row);}
+ for(const f of d.flows){const row=el('div',undefined,'libRow');const label=el('span',f.project+' / '+f.name);const open=el('button','Carregar');open.onclick=async()=>{if(!confirm('Substituir fluxo atual?'))return;try{const x=await api('library_load',{id:f.id});reset(x.graph);$('fit').click();$('libraryDialog').close();if(x.path){$('path').value=x.path;inventory=[];await $('scan').onclick();}else if(!inventory.length&&$('path').value.trim()){await $('scan').onclick();}else if(!inventory.length){message('Fluxo recuperado. Conecte a pasta de trabalho antes de usar IA.',true);$('sectionSource').open=true;$('path').focus();}}catch(e){$('libraryStatus').textContent=e.message;}};const del=el('button','Excluir');del.onclick=async()=>{if(confirm('Excluir esta cópia salva?'))try{await api('library_delete',{id:f.id});await loadLibrary();}catch(e){$('libraryStatus').textContent=e.message;}};row.append(label,open,del);$('libraryItems').append(row);}
  if(!d.flows.length)$('libraryItems').textContent='Nenhum fluxo salvo.';
  $('historyItems').replaceChildren(...d.history.map(x=>el('p',x.updated+' · '+x.name+' · '+x.status+' · '+JSON.stringify(x.details))));
 }
@@ -203,8 +203,8 @@ function renderDiscovery(){
    for(const w of s.warnings)sd.append(el('p',w,'discoveryWarning'));
    for(const t of s.tables){
     const p=el('section',undefined,'discoveryBlock');p.append(el('strong',(t.method==='excel_table'?'Tabela Excel':'Cabeçalho provável')+' · '+t.header_range),el('p','Dados: '+(t.data_range||'sem linhas')+' · '+t.data_rows+' linhas'));
-    const table=el('table');const head=el('tr');for(const h of ['Coluna','Cabeçalho','Intervalo','Tipos (quantidade)'])head.append(el('th',h));table.append(head);
-    for(const c of t.columns){const row=el('tr');for(const v of [c.column,c.label||'—',c.data_range||'—',Object.entries(c.types).map(([k,n])=>k+': '+n).join(' · ')])row.append(el('td',v));table.append(row);}
+    const table=el('table');const head=el('tr');for(const h of ['Coluna','Cabeçalho','Intervalo','Tipos e indícios'])head.append(el('th',h));table.append(head);
+    for(const c of t.columns){const row=el('tr');for(const v of [c.column,c.label||'—',c.data_range||'—',[...Object.entries(c.types).map(([k,n])=>({number:'Número',text:'Texto',date:'Data',formula:'Fórmula',empty:'Vazio',error:'Erro',boolean:'Booleano'}[k]||k)+': '+n),...Object.entries(c.text_hints||{}).map(([k,n])=>({text_number_ptbr:'Número em texto (pt-BR)',text_numeric_other:'Formato numérico em texto',text_date_dmy:'Data brasileira em texto',text_date_iso:'Data ISO em texto',text_leading_zero:'Zeros iniciais'}[k]||k)+': '+n)].join(' · ')])row.append(el('td',v));table.append(row);}
     p.append(table);for(const n of t.notes)p.append(el('p',n,'discoveryWarning'));sd.append(p);
    }d.append(sd);
   }
@@ -216,7 +216,7 @@ function renderDiscovery(){
 }
 $('discoveryOpen').onclick=async()=>{
  if(running||scanning)return;
- if(!$('path').value.trim()){alert('Informe a pasta de trabalho primeiro.');$('path').focus();return;}
+ if(!$('path').value.trim()){alert('Informe a pasta de trabalho primeiro.');$('sectionSource').open=true;$('path').focus();return;}
  discoveryReport=null;$('discoveryTree').replaceChildren();$('discoveryGroups').replaceChildren();$('discoverySearch').value='';$('discoveryStatus').textContent='Analisando estrutura local...';$('discoveryDialog').showModal();
  try{discoveryReport=await api('discover',{path:$('path').value.trim()});$('discoveryStatus').textContent=discoveryReport.files.length+' arquivos analisados. Cabeçalhos heurísticos são sugestões; confirme antes de usar.';renderDiscovery();}
  catch(e){$('discoveryStatus').textContent=e.message;}
