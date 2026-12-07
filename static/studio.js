@@ -472,7 +472,7 @@ function joinShowHeaders(p,auto=false){
  const t=tables[0];
  if(auto){$(p+'Range').value=t.data_range;$(p+'Keys').value='';}
  box.append(el('small','Intervalo provável: '+t.data_range+' · confirme antes de executar.'));
- for(const c of t.columns){const b=el('button',c.column+' · '+(c.label||'Sem rótulo'));b.type='button';b.onclick=()=>{const keys=$(p+'Keys').value.split(',').map(v=>v.trim()).filter(Boolean);if(keys.includes(c.column))keys.splice(keys.indexOf(c.column),1);else if(keys.length<5)keys.push(c.column);$(p+'Keys').value=keys.join(', ');joinReset();};box.append(b);}
+ for(const c of t.columns){const b=el('button',c.column+' · '+(c.label||'Sem rótulo'));b.type='button';b.onclick=()=>{if(joinBusy)return;const keys=$(p+'Keys').value.split(',').map(v=>v.trim()).filter(Boolean);if(keys.includes(c.column))keys.splice(keys.indexOf(c.column),1);else if(keys.length<5)keys.push(c.column);$(p+'Keys').value=keys.join(', ');joinReset();};box.append(b);}
 }
 $('joinDetect').onclick=async()=>{
  if(joinBusy)return;joinLock(true);$('joinDetectStatus').textContent='Analisando estruturas…';
@@ -540,7 +540,7 @@ $('dashboardPreview').onclick=async()=>{if(dashboardBusy)return;dashboardReset()
  try{const d=await api('dashboard_preview',{path,operation});if(!$('dashboardDialog').open||path!==$('path').value.trim())return;
   const box=$('dashboardResult'),metrics=el('div',undefined,'qualityMetrics'),fmt=v=>new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
   for(const q of [...d.series,...(d.difference===null?[]:[{label:'Diferença (2ª − 1ª)',total:d.difference}])]){const item=el('div');item.append(el('strong',fmt(q.total)),el('small',q.label+(q.records===undefined?'':' · '+q.records+' registros')));metrics.append(item);}
-  box.append(metrics,dashboardChart(d));const legend=el('div',undefined,'dashboardLegend');d.series.forEach((q,i)=>{const item=el('span',q.label);item.style.borderLeft='10px solid '+dashboardColors[i];legend.append(item);});box.append(legend);
+  box.append(metrics,dashboardChart(d));const legend=el('div',undefined,'dashboardLegend');(d.chart==='pie'||d.chart==='doughnut'?d.rows.map(r=>({label:r.group})):d.series).forEach((q,i)=>{const item=el('span',q.label);item.style.borderLeft='10px solid '+dashboardColors[i%4];legend.append(item);});box.append(legend);
   const table=el('table'),head=el('tr');for(const v of ['Grupo',...d.series.map(s=>s.label)])head.append(el('th',v));table.append(head);for(const r of d.rows){const tr=el('tr');for(const v of [r.group,...r.values.map(fmt)])tr.append(el('td',v));table.append(tr);}const wrap=el('div',undefined,'qualityTable');wrap.append(table);box.append(wrap,el('p',d.scope));
   dashboardProposal={path,operation};$('dashboardStatus').textContent='Prévia concluída. Nenhum original foi alterado.';
  }catch(e){$('dashboardStatus').textContent=e.message;$('dashboardStatus').classList.add('error');}finally{dashboardLock(false);}

@@ -39,5 +39,8 @@ class DashboardTests(unittest.TestCase):
         with self.assertRaises(ValueError):dashboard_builder.preview(self.root,self.inv,{**OP,'chart':'pie'})
         with self.assertRaises(ValueError):dashboard_builder.preview(self.root,self.inv,{**OP,'file':'Receitas.xlsx'})
         with self.assertRaises(ValueError):ai_builder.clean_operation(OP,False)
+        from test_smart_join import OP as JOIN
+        unsafe={**OP,'series':[{**OP['series'][0],'file':JOIN['file'],'sheet':JOIN['sheet'],'range':'D2:G10','group_column':'E','value_column':'G'}],'difference':False}
+        with self.assertRaisesRegex(ValueError,'origens não modificadas'):engine.simulate(self.root,self.inv,{'operations':[JOIN,unsafe]})
         edit={'op':'set','file':'Receitas.xlsx','sheet':'Receitas','cell':'D2','value':999}
         with self.assertRaisesRegex(ValueError,'origens não modificadas'):engine.simulate(self.root,self.inv,{'operations':[edit,OP]})

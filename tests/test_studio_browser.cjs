@@ -21,10 +21,12 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   browser=await chromium.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
-  let captured=null,release=null,delay=false,joinRequest=null;
+  let captured=null,release=null,delay=false,joinRequest=null,dashboardRequest=null;
   await page.route('**/api/studio',async route=>{
    const d=route.request().postDataJSON();
    if(d.action==='scan')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]},{file:'b.xlsx',sheets:[{name:'Pagamentos',rows:3,columns:2}]}]}});
+   if(d.action==='discover')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{sheet:'Dados',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Código'},{column:'B',label:'Período'}]}]}]},{file:'b.xlsx',sheets:[{sheet:'Pagamentos',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Período'},{column:'B',label:'Código'}]}]}]}]}});
+   if(d.action==='dashboard_preview'){dashboardRequest=d.operation;return route.fulfill({json:{series:[{label:d.operation.series[0].label,total:2100,records:2}],rows:[{group:'2026-01',values:[1900]},{group:'2026-02',values:[200]}],difference:null,chart:d.operation.chart,scope:'Dados originais'}});}
    if(d.action==='join_preview'){joinRequest=d.operation;return route.fulfill({json:{left_rows:2,right_rows:2,matched_pairs:4,left_only:0,right_only:0,output_rows:4,many_to_many_keys:1,left_duplicate_keys:1,right_duplicate_keys:1,left_missing_key:0,right_missing_key:0,output_cells:35,suggestions:[{left:'A',right:'B',label:'Código'}],repeated_matched_keys:1,blocked:d.operation.duplicates==='reject'}});}
    if(d.action==='ai_build'){
     captured=d;
@@ -48,8 +50,13 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('sectionSource').locator('summary').click();assert.equal(await loc('path').inputValue(),'/demo');
   assert.match(await loc('inventoryText').innerText(),/2 arquivo/);
   await loc('joinOpen').click();
-  await loc('joinLeftRange').fill('A2:B3');await loc('joinRightRange').fill('A2:B3');
-  await loc('joinLeftKeys').fill('A, B');await loc('joinRightKeys').fill('B, A');
+  await loc('joinDetect').click();await page.waitForFunction(()=>document.getElementById('joinLeftRange').value==='A2:B3');
+  await loc('joinLeftDetected').getByRole('button',{name:'A · Código',exact:true}).click();
+  await loc('joinLeftDetected').getByRole('button',{name:'B · Período',exact:true}).click();
+  await loc('joinRightDetected').getByRole('button',{name:'B · Código',exact:true}).click();
+  await loc('joinRightDetected').getByRole('button',{name:'A · Período',exact:true}).click();
+  await loc('joinSwap').click();assert.equal(await loc('joinLeftFile').inputValue(),'b.xlsx');assert.equal(await loc('joinLeftKeys').inputValue(),'B, A');
+  await loc('joinSwap').click();assert.equal(await loc('joinLeftFile').inputValue(),'a.xlsx');assert.equal(await loc('joinLeftKeys').inputValue(),'A, B');
   await loc('joinPreview').click();
   await page.waitForFunction(()=>document.getElementById('joinStatus').textContent.includes('bloqueada'));
   assert.equal(await loc('joinApply').isDisabled(),true);
@@ -58,6 +65,19 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   assert.deepEqual(joinRequest.left.keys,['A','B']);assert.deepEqual(joinRequest.right.keys,['B','A']);
   await loc('joinApply').click();assert.equal(await loc('joinDialog').isVisible(),false);
   assert.equal(await loc('title').inputValue(),'Cruzamento de planilhas');
+  await loc('dashboardOpen').click();
+  const source=loc('dashboardSources').locator('section').first();
+  await source.locator('[data-key=label]').fill('Previsto');
+  await source.locator('[data-key=range]').fill('A2:B3');
+  await source.locator('[data-key=group_column]').fill('A');
+  await source.locator('[data-key=value_column]').fill('B');
+  await loc('dashboardPreview').click();await page.waitForFunction(()=>!document.getElementById('dashboardApply').disabled);
+  assert.equal(dashboardRequest.series[0].file,'a.xlsx');
+  assert.match(await loc('dashboardResult').innerText(),/2\.100,00/);
+  assert.equal(await loc('dashboardResult').locator('svg').count(),1);
+  await loc('dashboardChart').selectOption('line');assert.equal(await loc('dashboardApply').isDisabled(),true);
+  await loc('dashboardPreview').click();await page.waitForFunction(()=>!document.getElementById('dashboardApply').disabled);
+  await loc('dashboardApply').click();assert.equal(await loc('title').inputValue(),'Dashboard gerencial');
   await loc('copilotOpen').click();
   assert.ok(await loc('copilotDialog').isVisible());
   assert.equal(await loc('chatSettingsPanel').isVisible(),false);
