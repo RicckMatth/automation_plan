@@ -288,7 +288,7 @@ function dockRender(){
 }
 function chatInvalidate(){chat.proposal=null;chat.base=null;}
 function chatClear(){chat.epoch++;chat.messages=[];chat.approved=[];chat.undo=null;chatInvalidate();$('chatConsent').checked=false;$('chatKey').value='';}
-let renderedMessages=null,renderedProposal=undefined;
+let renderedMessages=null,renderedProposal=undefined,consentFingerprint=null;
 function chatRender(){
  $('chatScope').textContent=(graph?.name||'Fluxo')+' · '+(graph?.nodes?.length||0)+' nós';
  $('chatModelLabel').textContent=($('chatModel').value.trim()||'Configurar modelo');
@@ -318,9 +318,13 @@ function chatRender(){
   }
  }
  if(!chatReady()&&!lock)$('chatStatus').textContent='Conecte e inventarie a pasta para conversar.';
+ else if(chatReady()&&!lock&&$('chatStatus').textContent==='Conecte e inventarie a pasta para conversar.')$('chatStatus').textContent='Pronto para conversar.';
 }
 function chatAdd(role,text){chat.messages.push({role,text});if(chat.messages.length>40)chat.messages.splice(0,chat.messages.length-40);chatRender();}
 refreshCopilot=()=>{
+ const signature=chatFingerprint();
+ if(consentFingerprint!==null&&consentFingerprint!==signature)$('chatConsent').checked=false;
+ consentFingerprint=signature;
  if(chat.scope!==chatPath()){chatClear();chat.scope=chatPath();$('chatStatus').textContent='Pasta alterada. Configure o contexto novamente.';}
  if(chat.base&&chat.base!==chatFingerprint()){chatInvalidate();$('chatConsent').checked=false;$('chatStatus').textContent='Fluxo alterado. A proposta anterior foi descartada.';}
  if(chat.undo&&chat.undo.after!==chatFingerprint()){chat.undo=null;chat.approved=[];}
@@ -358,7 +362,7 @@ $('chatSend').onclick=async()=>{
  $('chatKey').value='';$('chatConsent').checked=false;chatSettings(false);chat.busy=true;chatAdd('user',prompt);$('chatStatus').textContent='Gerando e simulando proposta…';
  try{
   const proposal=await api('ai_build',payload);
-  if(epoch!==chat.epoch||base!==chatFingerprint()||path!==chatPath()||running||scanning){if(epoch===chat.epoch)chatAdd('assistant','O fluxo ou a pasta mudou durante a consulta. A proposta foi descartada.');return;}
+  if(epoch!==chat.epoch||base!==chatFingerprint()||path!==chatPath()||running||scanning){if(epoch===chat.epoch){chatAdd('assistant','O fluxo ou a pasta mudou durante a consulta. A proposta foi descartada.');$('chatStatus').textContent='Proposta desatualizada descartada.';}return;}
   chat.proposal=proposal;chat.base=base;chat.instruction=prompt;chatAdd('assistant','Proposta validada pelo motor. Confira as diferenças antes de aplicar.');$('chatStatus').textContent='Proposta pronta. Nenhum original foi alterado.';
  }catch(e){if(epoch===chat.epoch){chatAdd('assistant','Não foi possível gerar a proposta: '+e.message);$('chatStatus').textContent='Fluxo atual preservado.';}}
  finally{payload.key='';chat.busy=false;refreshCopilot();}

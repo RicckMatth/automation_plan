@@ -23,3 +23,6 @@ jobs:
       - run: bash -n start-codespaces.sh
       - run: node --test tests/test_copilot_ui.cjs
       - run: node --test tests/test_studio_layout.cjs
+      - run: npm install --no-save --package-lock=false playwright@1.55.0
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/test_studio_browser.cjs
