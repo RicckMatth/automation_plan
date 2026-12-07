@@ -2,7 +2,7 @@
 import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
-import engine, flow, ai_builder, live_preview
+import engine, flow, ai_builder, live_preview, upload_workspace, auditor
 
 bp=Blueprint('studio',__name__)
 lock=RLock()
@@ -24,6 +24,8 @@ def worker(j,path,graph):
         check(j['cancel'])
         with lock: j['phase']='simulando'; j['plan']=plan
         result=engine.simulate(root,inventory,plan)
+        report=auditor.verify(root,result)
+        result['validation']=report
         check(j['cancel'])
         with lock:
             j.update(status='review',phase='aguardando aprovação',result=result,root=root)
@@ -68,14 +70,28 @@ def action():
                 data={k:job[k] for k in ('id','status','phase','nodes')}
                 if 'error' in job: data['error']=job['error']
                 if job['status']=='review':
-                    result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'],catalog=live_preview.catalog(result))
+                    result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'],catalog=live_preview.catalog(result),validation=result['validation'],ai_audit=result.get('ai_audit'))
                 return jsonify(data)
             if op=='preview_result':
                 if job['status']!='review': raise ValueError('Simule o fluxo primeiro.')
                 return jsonify(live_preview.compare(job['root'],job['result'],d['file'],d['sheet'],d.get('row',1),d.get('col',1)))
+            if op=='ai_audit':
+                if job['status']!='review': raise ValueError('Simule primeiro.')
+                report=auditor.review(d,job['result'],job['result']['validation'])
+                job['result']['ai_audit']=report
+                return jsonify(report)
             if op=='export':
                 if job['status']!='review' or d.get('approved') is not True: raise ValueError('Revise e aprove a execução primeiro.')
+                if not job['result']['validation']['passed']: raise ValueError('Auditoria técnica detectou divergências; exportação bloqueada.')
                 return send_file(engine.export(job['root'],job['result']),mimetype='application/zip',as_attachment=True,download_name='automation-studio.zip')
             raise ValueError('Ação desconhecida.')
+    except Exception as e:
+        return jsonify(error=str(e)),400
+
+@bp.post('/api/studio/upload')
+def upload():
+    try:
+        request.max_content_length=82*1024*1024
+        return jsonify(upload_workspace.import_files(request.files.getlist('files'),request.form.getlist('paths')))
     except Exception as e:
         return jsonify(error=str(e)),400

@@ -2,6 +2,7 @@
 import math
 import re
 import zipfile
+from advanced_formulas import evaluate
 from io import BytesIO
 from openpyxl.utils.cell import range_boundaries
 
@@ -67,7 +68,7 @@ class Evaluator:
             if op=='-': return left-right
             if op=='*': return left*right
             if op=='/' and right!=0: return left/right
-        return None
+        return evaluate(self,formula,depth)
 
 def write_cache(data, workbook, targets):
     """Patch only the empty value field of generated XLSX formula cells."""

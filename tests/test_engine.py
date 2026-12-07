@@ -45,7 +45,7 @@ class EngineTests(unittest.TestCase):
         w=load_workbook(BytesIO(data),data_only=True)
         self.assertEqual(w.active['B1'].value,30)
         self.assertEqual(w.active['B2'].value,30)
-        self.assertIsNone(w.active['B3'].value)
+        self.assertEqual(w.active['B3'].value,20)
         w.close()
         w=load_workbook(BytesIO(data))
         self.assertEqual(w.active['B1'].value,'=SUM(A1:A2)')

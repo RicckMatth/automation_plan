@@ -234,7 +234,7 @@ def export(root, result):
     for rel in result.get('created',[]):
         if (root/rel).exists() or (root/rel).is_symlink(): raise ValueError('Nome de saída passou a existir; simule novamente: '+rel)
     buffer=BytesIO()
-    audit={'source_sha256':result['hashes'],'plan':result['plan'],'changes':result['log'],'created_files':result.get('created',[])}
+    audit={'source_sha256':result['hashes'],'plan':result['plan'],'changes':result['log'],'created_files':result.get('created',[]),'validation':result.get('validation'),'ai_audit':result.get('ai_audit')}
     with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as z:
         for rel,data in result['outputs'].items(): z.writestr('planilhas/'+rel,data)
         z.writestr('auditoria.json',json.dumps(audit,ensure_ascii=False,indent=2,default=str))
