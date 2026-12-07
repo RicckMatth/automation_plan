@@ -661,7 +661,7 @@ function ocrSync(){$('ocrStart').disabled=ocrBusy||!ocrReady||!$('ocrFile').file
 function ocrReset(){ocrDoc=null;$('ocrResults').hidden=true;$('ocrStatus').textContent='';$('ocrStatus').classList.remove('error');ocrSync();}
 async function ocrCheck(){
  if(ocrBusy)return;ocrBusy=true;ocrSync();$('ocrEngineStatus').textContent='Verificando instalação…';
- try{const s=await api('ocr_status');ocrReady=s.installed&&s.ready;$('ocrEngineStatus').textContent=s.detail;$('ocrEngineDetails').textContent=s.engine_status?JSON.stringify(s.engine_status,null,2):'bash scripts/install-pdfcraft.sh';}
+ try{const s=await api('ocr_status');ocrReady=s.installed&&s.ready;const engines=s.engine_status?.engines||[];for(const o of $('ocrEngine').options)o.disabled=o.value!=='auto'&&!engines.some(e=>e.id===o.value&&e.available===true);if($('ocrEngine').selectedOptions[0]?.disabled)$('ocrEngine').value='auto';$('ocrEngineStatus').textContent=s.detail;$('ocrEngineDetails').textContent=s.engine_status?JSON.stringify(s.engine_status,null,2):'bash scripts/install-pdfcraft.sh';}
  catch(e){ocrReady=false;$('ocrEngineStatus').textContent=e.message;}finally{ocrBusy=false;ocrSync();}
 }
 $('ocrOpen').onclick=()=>{if(running||scanning||ocrBusy||!token)return;$('ocrDialog').showModal();ocrCheck();};

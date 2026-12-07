@@ -1,0 +1,24 @@
+name: PDFCraft OCR integration
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'document_ocr.py'
+      - 'scripts/install-pdfcraft.sh'
+      - 'scripts/smoke-pdfcraft.py'
+      - '.github/workflows/pdfcraft-ocr.yml'
+permissions:
+  contents: read
+jobs:
+  native-ocr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-por fonts-dejavu-core
+      - run: bash scripts/install-pdfcraft.sh
+      - run: python scripts/smoke-pdfcraft.py

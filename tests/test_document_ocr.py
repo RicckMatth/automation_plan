@@ -25,3 +25,9 @@ class OCRTests(unittest.TestCase):
         with self.assertRaises(ValueError):document_ocr.parse_words({'ok':False},1)
         with self.assertRaises(ValueError):document_ocr.parse_words(fixture(),2)
         with self.assertRaises(ValueError):document_ocr.valid_pdf(b'not pdf')
+
+    def test_status_checks_actual_engine_availability(self):
+        with patch.object(document_ocr,'binary',return_value='/usr/bin/pdfcraft-cli'),patch.object(document_ocr,'run_cli',return_value={'available':False,'engines':[]}):
+            self.assertFalse(document_ocr.status()['ready'])
+        with patch.object(document_ocr,'binary',return_value='/usr/bin/pdfcraft-cli'),patch.object(document_ocr,'run_cli',return_value={'available':True,'engines':[{'id':'ocrs','available':True}]}):
+            self.assertTrue(document_ocr.status()['ready'])

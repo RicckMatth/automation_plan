@@ -10,6 +10,7 @@ esac
 [[ "$(uname -s)" == Linux ]] || { echo "Instalador exclusivo para Linux/Codespaces."; exit 1; }
 base="$PWD/workspace_data/pdfcraft"
 if [[ -x "$base/bin/pdfcraft-cli" ]]; then
+ if [[ -d "$base/models" ]]; then export PDFCRAFT_MODELS="$base/models"; fi
  "$base/bin/pdfcraft-cli" run ocr_status
  exit
 fi

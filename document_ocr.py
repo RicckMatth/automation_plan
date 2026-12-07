@@ -2,7 +2,6 @@
 import hashlib, json, math, os, re, shutil, subprocess, tempfile
 from pathlib import Path
 from io import BytesIO
-from statistics import median
 from threading import BoundedSemaphore
 from pypdf import PdfReader
 import pdf_transfer
@@ -43,7 +42,7 @@ def status():
     if not binary():return {'installed':False,'ready':False,'detail':'Execute bash scripts/install-pdfcraft.sh.'}
     try:
         data=run_cli(['run','ocr_status'])
-        return {'installed':True,'ready':True,'detail':'CLI respondeu; verifique os motores abaixo.','engine_status':data}
+        return {'installed':True,'ready':data.get('available') is True,'detail':'Motor OCR disponível.' if data.get('available') is True else 'CLI instalada, mas nenhum motor OCR disponível. Confira os modelos ou instale Tesseract.','engine_status':data}
     except ValueError as exc:return {'installed':True,'ready':False,'detail':str(exc)}
 
 def valid_pdf(raw):
