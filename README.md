@@ -38,3 +38,19 @@ Operações: set (cell/value), formula (cell/formula), fill_formula (range/formu
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Automation Studio 0.2
+
+Abra http://127.0.0.1:8765/studio ou use o link Automation Studio no menu original. Editor independente, sem dependência de CDN. Adicione nós, arraste, conecte portas ou use os seletores de conexões. O fluxo inicial possui uma operação vazia; inventarie a pasta, selecione o nó e adicione uma operação. O modelo de formatação em lote é executável em arquivos XLSX simples.
+
+- Início: inventaria recursivamente a pasta autorizada em cada execução.
+- Operações Excel: edição guiada e JSON avançado; utiliza o motor anterior.
+- Lote: repete uma operação por arquivo e aba que correspondam aos filtros glob.
+- Condição: existência de arquivo/aba ou quantidade mínima; conecte Sim e Não.
+- Junção: reúne os ramos ativos, executando cada nó uma vez; não cria paralelismo.
+- IA: usa modelo Ollama local instalado, recebe metadados e instrução e devolve operações. Não executa comandos nem recebe conteúdo de células automaticamente. Modelos remotos não são aceitos pelo novo Studio; configure o Ollama sem funcionalidades cloud e confirme as políticas institucionais.
+- Revisão: final obrigatório, simulação em memória e aprovação humana antes do ZIP. O histórico por nó e o grafo integram a auditoria JSON.
+- Salvar/importar JSON: fluxos reutilizáveis por arquivo local (podem conter informações sensíveis, não envie ao GitHub).
+- Execução com atualização de estado, cancelamento cooperativo entre etapas; não interrompe imediatamente uma chamada Ollama ou simulação em andamento. A aplicação mantém apenas uma execução Studio em memória.
+- Limites: 40 nós, 160 conexões, 100 operações; sem ciclos. O grafo é ordenado topologicamente; dependências que precisam de ordem devem ser conectadas explicitamente. Ramos ativos são compilados antes de simular e não leem resultados intermediários para decidir condições; as operações Excel são então aplicadas sequencialmente às cópias em memória. O status por nó indica planejamento, não gravação de células. 
+- Não é substituto geral do n8n: ainda não possui webhooks, agendamento, conectores externos, execução arbitrária de código ou histórico persistente. Não hospede publicamente. As limitações XLSX do motor original continuam.

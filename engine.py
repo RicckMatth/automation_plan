@@ -127,7 +127,7 @@ def simulate(root, inventory, plan):
         after=state(c)
         if before!=after:
             touched.add(rel)
-            log.append({'step':step,'op':action,'file':rel,'sheet':s.title,'cell':c.coordinate,'before':before,'after':after,'source':source})
+            log.append({'step':step,'op':action,'file':rel,'sheet':s.title,'cell':c.coordinate,'before':before,'after':after,'source':source,'workflow_node':op.get('workflow_node')})
     def set_value(c,v):
         if v is not None and not isinstance(v,(str,int,float,bool)):
             raise ValueError('Valor deve ser escalar.')

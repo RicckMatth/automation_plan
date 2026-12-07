@@ -3,9 +3,11 @@ from pathlib import Path
 from threading import RLock
 import secrets, json, urllib.request
 import engine
+from studio import bp as studio_bp
 
 app=Flask(__name__,static_folder='static',static_url_path='/static')
 app.config['MAX_CONTENT_LENGTH']=1024*1024
+app.register_blueprint(studio_bp)
 token=secrets.token_urlsafe(32)
 state={'root':None,'inventory':[],'result':None,'id':None}
 lock=RLock()
