@@ -17,3 +17,6 @@ print('Demonstração: '+str(folder))
 
 from create_reconciliation_demo import create
 print('Conciliação: '+str(create(folder.parent/'demo_conciliacao')))
+
+from create_cleaning_demo import create as create_cleaning
+print('Limpeza: '+str(create_cleaning(folder.parent/'demo_limpeza')))

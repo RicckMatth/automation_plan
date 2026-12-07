@@ -9,7 +9,7 @@ from openpyxl.formula.translate import Translator
 from openpyxl.styles import PatternFill
 from openpyxl.cell.cell import MergedCell
 from formula_cache import write_cache
-import consolidation, reconciliation
+import consolidation, reconciliation, cleaning
 
 MAX_FILE = 20 * 1024 * 1024
 MAX_CELLS = 10000
@@ -116,6 +116,7 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
             emit('cell',step=entry['step'],file=entry['file'],sheet=entry['sheet'],cell=entry['cell'],op=entry['op'],node=entry.get('workflow_node'),before=short(entry['before']['value']),after=short(entry['after']['value']),formula=entry['after']['type']=='f',fill=entry['after']['fill'],bold=entry['after']['bold'],font_color=entry['after']['font_color'])
     books, hashes, touched, log = {}, {}, set(), ObservedLog()
     created=set()
+    quality=[]
     total = 0
     emit('plan',total=len(plan['operations']))
     def book(rel):
@@ -177,7 +178,11 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
                 return result[0]
             def apply(c,fn,source=None):
                 record(c,action,step,rel,s,fn,source)
-            if action=='set':
+            if action=='clean':
+                cleaning.validate(op)
+                report=cleaning.inspect(s,op['range'],op['rule'],bounds,apply=apply,check=check)
+                quality.append({'file':rel,'step':step,**report})
+            elif action=='set':
                 c=one(op['cell'])
                 apply(c,lambda:set_value(c,op['value']))
             elif action in ('formula','sum'):
@@ -246,7 +251,7 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
                 if change['file']==rel and key in cached and change['after']['type']=='f' and change['after']['value']==final_changes[key]['after']['value']:
                     change['computed_value']=cached[key]
         check()
-        return {'log':list(log),'outputs':outputs,'hashes':hashes,'plan':plan,'created':sorted(created)}
+        return {'log':list(log),'outputs':outputs,'hashes':hashes,'plan':plan,'created':sorted(created),'cleaning':quality}
     finally:
         for w in books.values(): w.close()
 
@@ -259,7 +264,7 @@ def export(root, result):
     for rel in result.get('created',[]):
         if (root/rel).exists() or (root/rel).is_symlink(): raise ValueError('Nome de saída passou a existir; simule novamente: '+rel)
     buffer=BytesIO()
-    audit={'source_sha256':result['hashes'],'plan':result['plan'],'changes':result['log'],'created_files':result.get('created',[]),'validation':result.get('validation'),'ai_audit':result.get('ai_audit'),'ai_status':result.get('ai_status','done' if result.get('ai_audit') else 'idle')}
+    audit={'source_sha256':result['hashes'],'plan':result['plan'],'changes':result['log'],'created_files':result.get('created',[]),'validation':result.get('validation'),'cleaning':result.get('cleaning',[]),'ai_audit':result.get('ai_audit'),'ai_status':result.get('ai_status','done' if result.get('ai_audit') else 'idle')}
     with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as z:
         for rel,data in result['outputs'].items(): z.writestr('planilhas/'+rel,data)
         z.writestr('auditoria.json',json.dumps(audit,ensure_ascii=False,indent=2,default=str))

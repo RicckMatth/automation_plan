@@ -89,6 +89,10 @@ def verify(root,result):
                         if type(actual_value) not in (int,float) or not math.isclose(float(expected_value),actual_value,rel_tol=1e-12,abs_tol=1e-8): errors.append(f'{file}!{c["cell"]}: soma independente divergente.')
                     finally: original.close()
         finally: w.close();v.close()
+    for q in result.get('cleaning',[]):
+        counts=q['counts']
+        skipped=sum(counts.get(k,0) for k in ('invalid_number','invalid_date','leading_zero','whitespace_only','protected','merged'))
+        if skipped:warnings.append(f"Limpeza {q['file']}/{q['sheet']}!{q['range']}: {skipped} célula(s) preservada(s) por regra de segurança ou valor incompatível. Consulte o relatório de qualidade.")
     if pending: warnings.append(str(pending)+' fórmula(s) alterada(s) sem resultado calculado.')
     if overwrites: warnings.append(str(overwrites)+' alteração(ões) substituem valores existentes.')
     if not recomputed: warnings.append('Nenhuma fórmula ou soma elegível para recálculo independente neste fluxo. Isso não indica ausência de cálculo.')

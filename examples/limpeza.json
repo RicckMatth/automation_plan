@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "name": "Limpeza controlada de dados",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "label": "Início",
+      "x": 60,
+      "y": 260,
+      "config": {}
+    },
+    {
+      "id": "clean",
+      "type": "operation",
+      "label": "Normalizar dados",
+      "x": 350,
+      "y": 260,
+      "config": {
+        "operations": [
+          {
+            "op": "clean",
+            "file": "Dados_Sujos.xlsx",
+            "sheet": "Dados",
+            "range": "B2:B8",
+            "rule": "trim"
+          },
+          {
+            "op": "clean",
+            "file": "Dados_Sujos.xlsx",
+            "sheet": "Dados",
+            "range": "C2:C8",
+            "rule": "number_ptbr"
+          },
+          {
+            "op": "clean",
+            "file": "Dados_Sujos.xlsx",
+            "sheet": "Dados",
+            "range": "D2:D8",
+            "rule": "date_dmy"
+          }
+        ]
+      }
+    },
+    {
+      "id": "review",
+      "type": "review",
+      "label": "Revisão",
+      "x": 640,
+      "y": 260,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "clean",
+      "port": "out"
+    },
+    {
+      "from": "clean",
+      "to": "review",
+      "port": "out"
+    }
+  ]
+}

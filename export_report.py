@@ -20,6 +20,13 @@ def package(z,result):
            'Substituições: '+str(tech.get('overwrites',0))]
     lines.extend('ERRO: '+str(x) for x in tech.get('errors',[]))
     lines.extend('AVISO: '+str(x) for x in tech.get('warnings',[]))
+    if result.get('cleaning'):
+        lines+=['','QUALIDADE E LIMPEZA DE DADOS']
+        for q in result['cleaning']:
+            lines.append(f"{q['file']} / {q['sheet']}!{q['range']} | {q['rule']} | {q['scanned']} células | {json.dumps(q['counts'],ensure_ascii=False)}")
+            for item in q['sample']:
+                if item['status']!='change':lines.append(f"  {item['cell']}: {item['status']} (preservado)")
+            lines.append('Amostra limitada a 100 ocorrências por operação; contagens abrangem todo o intervalo.')
     lines+=['','AUDITORIA DE IA: '+names.get(status,'Desconhecida')]
     if opinion and status=='done':
         lines+=['Parecer consultivo; amostra de '+str(opinion.get('sample_size',0))+' alterações.',str(opinion.get('summary',''))]
