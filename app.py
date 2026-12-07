@@ -3,6 +3,7 @@ from pathlib import Path
 from threading import RLock
 import secrets, json, urllib.request
 import engine
+from codespace_guard import CodespaceGuard
 from studio import bp as studio_bp
 
 app=Flask(__name__,static_folder='static',static_url_path='/static')
@@ -11,9 +12,12 @@ app.register_blueprint(studio_bp)
 token=secrets.token_urlsafe(32)
 state={'root':None,'inventory':[],'result':None,'id':None}
 lock=RLock()
+codespace=CodespaceGuard.from_env()
 
 @app.before_request
 def protect():
+    if codespace:
+        return codespace.protect(token)
     if request.host not in ('127.0.0.1:8765','localhost:8765'):
         return jsonify(error='Acesso exclusivamente local.'),403
     if request.method=='POST':
@@ -84,4 +88,10 @@ def action():
         return jsonify(error=str(e)),400
 
 if __name__=='__main__':
+    if codespace:
+        print('\nAutomation Studio | Codespaces',flush=True)
+        print('Abra: '+codespace.origin+'/studio',flush=True)
+        print('Chave de acesso: '+codespace.password,flush=True)
+        print('Pasta de demonstração: '+str(codespace.folder/'demo'),flush=True)
+        print('Mantenha a porta 8765 PRIVADA. Não compartilhe a chave.',flush=True)
     app.run(host='127.0.0.1',port=8765,debug=False,threaded=True)

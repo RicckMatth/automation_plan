@@ -2,7 +2,7 @@ from pathlib import Path
 from copy import copy
 from datetime import date, datetime
 from io import BytesIO
-import hashlib, json, re, zipfile
+import hashlib, json, re, zipfile, os
 from openpyxl import load_workbook
 from openpyxl.utils.cell import range_boundaries, get_column_letter
 from openpyxl.formula.translate import Translator
@@ -39,6 +39,8 @@ def load(p):
 
 def scan(path):
     root = Path(path).expanduser().resolve(strict=True)
+    if os.getenv('CODESPACES','').lower()=='true' and not root.is_relative_to((Path(__file__).resolve().parent/'workspace_data').resolve()):
+        raise ValueError('No Codespaces, use somente pastas dentro de workspace_data.')
     if not root.is_dir():
         raise ValueError('Informe uma pasta existente.')
     items = []

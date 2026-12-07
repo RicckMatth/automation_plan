@@ -9,3 +9,5 @@ __pycache__/
 *.zip
 *.log
 exports/
+
+workspace_data/

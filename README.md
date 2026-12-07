@@ -57,3 +57,11 @@ Abra http://127.0.0.1:8765/studio ou use o link Automation Studio no menu origin
 
 ### Resultado de fórmulas (0.2.1)
 Somas diretas SUM(A1:A10) com valores literais, sem dependências de fórmulas ou erros, recebem cache numérico no XLSX e aparecem na revisão. Fórmulas não suportadas continuam pendentes de recálculo no Excel; não há motor universal de cálculo. O cache é calculado sobre o estado final da cópia, e nunca substitui a fórmula. A revisão agora apresenta valor e formatação em texto legível.
+
+## GitHub Codespaces
+No terminal do Codespaces existente, na raiz do repositório, execute:
+```bash
+git pull --ff-only origin main
+bash start-codespaces.sh
+```
+O script instala dependências em .venv, cria cinco planilhas fictícias sem sobrescrever as existentes e inicia o Flask. Abra o link HTTPS exibido e use a chave temporária do terminal para entrar. Em Ports, confirme que a porta 8765 é Private. A porta usa o encaminhamento autenticado do GitHub mais a autenticação da aplicação. Não torne a porta pública. A chave é regenerada ao reiniciar o servidor. Use workspace_data/demo para o teste (caminho absoluto também exibido); o inventário na nuvem fica limitado a workspace_data. Arquivos nessa pasta são ignorados pelo Git. A execução ocorre no ambiente remoto, não no PC. Não carregue dados do DETRAN sem autorização. Ollama não é instalado automaticamente; as automações manuais não exigem IA. Para parar o servidor pressione Ctrl+C e depois pare o Codespace para evitar consumo da franquia. Não é hospedagem de produção.
