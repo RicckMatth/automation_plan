@@ -2,7 +2,7 @@
 import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
-import engine, flow, ai_builder
+import engine, flow, ai_builder, live_preview
 
 bp=Blueprint('studio',__name__)
 lock=RLock()
@@ -68,8 +68,11 @@ def action():
                 data={k:job[k] for k in ('id','status','phase','nodes')}
                 if 'error' in job: data['error']=job['error']
                 if job['status']=='review':
-                    result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'])
+                    result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'],catalog=live_preview.catalog(result))
                 return jsonify(data)
+            if op=='preview_result':
+                if job['status']!='review': raise ValueError('Simule o fluxo primeiro.')
+                return jsonify(live_preview.compare(job['root'],job['result'],d['file'],d['sheet'],d.get('row',1),d.get('col',1)))
             if op=='export':
                 if job['status']!='review' or d.get('approved') is not True: raise ValueError('Revise e aprove a execução primeiro.')
                 return send_file(engine.export(job['root'],job['result']),mimetype='application/zip',as_attachment=True,download_name='automation-studio.zip')

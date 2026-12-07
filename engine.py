@@ -9,6 +9,7 @@ from openpyxl.formula.translate import Translator
 from openpyxl.styles import PatternFill
 from openpyxl.cell.cell import MergedCell
 from formula_cache import write_cache
+import consolidation
 
 MAX_FILE = 20 * 1024 * 1024
 MAX_CELLS = 10000
@@ -105,6 +106,7 @@ def simulate(root, inventory, plan):
         raise ValueError('Informe de 1 a 100 operações.')
     allowed = {i['file'] for i in inventory if 'error' not in i}
     books, hashes, touched, log = {}, {}, set(), []
+    created=set()
     total = 0
     def book(rel):
         nonlocal total
@@ -144,6 +146,13 @@ def simulate(root, inventory, plan):
             if not isinstance(op,dict):
                 raise ValueError('Operação inválida.')
             rel, name, action = op['file'], op['sheet'], op['op']
+            if action=='consolidate':
+                consolidation.validate(op)
+                if any(rel.casefold()==x.casefold() for x in allowed|created) or (root/rel).exists() or (root/rel).is_symlink():
+                    raise ValueError('A consolidação exige um arquivo novo: '+rel)
+                books[rel]=consolidation.make(op,inventory,book,bounds,state,log,step,MAX_CELLS)
+                created.add(rel); allowed.add(rel); touched.add(rel)
+                continue
             s = sheet(book(rel),name)
             def one(addr):
                 result=cells(s,addr)
@@ -214,7 +223,7 @@ def simulate(root, inventory, plan):
                 key=(change['sheet'],change['cell'])
                 if change['file']==rel and key in cached and change['after']['type']=='f' and change['after']['value']==final_changes[key]['after']['value']:
                     change['computed_value']=cached[key]
-        return {'log':log,'outputs':outputs,'hashes':hashes,'plan':plan}
+        return {'log':log,'outputs':outputs,'hashes':hashes,'plan':plan,'created':sorted(created)}
     finally:
         for w in books.values(): w.close()
 
@@ -222,8 +231,10 @@ def export(root, result):
     for rel, digest in result['hashes'].items():
         if hashlib.sha256(within(root,rel).read_bytes()).hexdigest()!=digest:
             raise ValueError('Origem alterada após simulação: '+rel+'; simule novamente.')
+    for rel in result.get('created',[]):
+        if (root/rel).exists() or (root/rel).is_symlink(): raise ValueError('Nome de saída passou a existir; simule novamente: '+rel)
     buffer=BytesIO()
-    audit={'source_sha256':result['hashes'],'plan':result['plan'],'changes':result['log']}
+    audit={'source_sha256':result['hashes'],'plan':result['plan'],'changes':result['log'],'created_files':result.get('created',[])}
     with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as z:
         for rel,data in result['outputs'].items(): z.writestr('planilhas/'+rel,data)
         z.writestr('auditoria.json',json.dumps(audit,ensure_ascii=False,indent=2,default=str))

@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "name": "Consolidar receitas anuais",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "label": "Início",
+      "x": 60,
+      "y": 260,
+      "config": {}
+    },
+    {
+      "id": "consolidate",
+      "type": "operation",
+      "label": "Consolidar receitas",
+      "x": 350,
+      "y": 260,
+      "config": {
+        "operations": [
+          {
+            "op": "consolidate",
+            "file": "Consolidado.xlsx",
+            "sheet": "Resumo",
+            "pattern": "Receitas_*.xlsx",
+            "source_sheet": "Receitas",
+            "columns": [
+              {
+                "header": "Arquivo",
+                "kind": "source_file"
+              },
+              {
+                "header": "Receitas",
+                "kind": "sum",
+                "range": "B2:B13"
+              },
+              {
+                "header": "Despesas",
+                "kind": "sum",
+                "range": "C2:C13"
+              },
+              {
+                "header": "Saldo",
+                "kind": "difference",
+                "left": 2,
+                "right": 3
+              }
+            ],
+            "include_total": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "review",
+      "type": "review",
+      "label": "Revisão",
+      "x": 640,
+      "y": 260,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "consolidate",
+      "port": "out"
+    },
+    {
+      "from": "consolidate",
+      "to": "review",
+      "port": "out"
+    }
+  ]
+}

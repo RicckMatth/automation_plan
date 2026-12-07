@@ -77,3 +77,6 @@ No Studio, inventarie a pasta e clique Criar com IA. Escolha Gemini, Groq ou Ope
 
 ### AI Workflow Builder (0.3.1)
 O normalizador aceita operações múltiplas no mesmo lote, separando-as em nós sequenciais, com filtros explícitos e validação de cada operação. Erros de formato indicam a etapa e o requisito. Campos desconhecidos ou filtros ausentes continuam bloqueados. Não há nova chamada paga automática.
+
+### Consolidation + Excel Live Preview (0.4)
+Use Modelo: consolidar receitas para gerar Consolidado.xlsx em memória, uma linha por arquivo, com somas, saldo e total geral. As origens não são alteradas; o novo arquivo só é entregue no ZIP. A IA também pode propor consolidate em um nó de operações explícitas. Suporta source_file, sum de intervalo numérico, cell e difference entre colunas numéricas anteriores. Não aceita colisões de nome, origens inválidas ou fórmulas não calculáveis. A revisão permite alternar auditoria e Visualizar planilhas, escolher arquivo/aba e janela de 40×16 células, comparar original e simulado com valores, cores RGB, negrito e fórmulas no tooltip. Não é editor Excel completo nem execução célula por célula ao vivo; não renderiza gráficos, mesclagens ou formatação condicional. Novos arquivos não têm original. Use apenas dados autorizados.

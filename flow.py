@@ -3,7 +3,7 @@ import fnmatch, re, json, urllib.request
 from collections import deque
 
 TYPES = {'trigger','operation','batch','condition','merge','ai','review'}
-OPS = {'set','formula','fill_formula','copy','format','sum'}
+OPS = {'set','formula','fill_formula','copy','format','sum','consolidate'}
 MAX_NODES = 40
 MAX_OPS = 100
 
