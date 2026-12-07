@@ -25,6 +25,8 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await page.route('**/api/studio',async route=>{
    const d=route.request().postDataJSON();
    if(d.action==='scan')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]},{file:'b.xlsx',sheets:[{name:'Pagamentos',rows:3,columns:2}]}]}});
+   if(d.action==='pdf_list')return route.fulfill({json:{files:[{file:'nota.pdf',bytes:100}]}});
+   if(d.action==='pdf_analyze')return route.fulfill({json:{file:'nota.pdf',sha256:'a'.repeat(64),pages:[{page:1,method:'pypdf',lines:[{line:1,text:'Numero da nota: 000123'}]}],fields:[{field:'nota',page:1,line:1,value:'000123',evidence:'Numero da nota: 000123',method:'pypdf'}]}});
    if(d.action==='discover')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{sheet:'Dados',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Código'},{column:'B',label:'Período'}]}]}]},{file:'b.xlsx',sheets:[{sheet:'Pagamentos',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Período'},{column:'B',label:'Código'}]}]}]}]}});
    if(d.action==='dashboard_preview'){dashboardRequest=d.operation;return route.fulfill({json:{series:[{label:d.operation.series[0].label,total:2100,records:2}],rows:[{group:'2026-01',values:[1900]},{group:'2026-02',values:[200]}],difference:null,chart:d.operation.chart,scope:'Dados originais'}});}
    if(d.action==='join_preview'){joinRequest=d.operation;return route.fulfill({json:{left_rows:2,right_rows:2,matched_pairs:4,left_only:0,right_only:0,output_rows:4,many_to_many_keys:1,left_duplicate_keys:1,right_duplicate_keys:1,left_missing_key:0,right_missing_key:0,output_cells:35,suggestions:[{left:'A',right:'B',label:'Código'}],repeated_matched_keys:1,blocked:d.operation.duplicates==='reject'}});}
@@ -65,6 +67,14 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   assert.deepEqual(joinRequest.left.keys,['A','B']);assert.deepEqual(joinRequest.right.keys,['B','A']);
   await loc('joinApply').click();assert.equal(await loc('joinDialog').isVisible(),false);
   assert.equal(await loc('title').inputValue(),'Cruzamento de planilhas');
+  await loc('pdfOpen').click();
+  await page.waitForFunction(()=>document.getElementById('pdfFile').value==='nota.pdf');
+  await loc('pdfAnalyze').click();await loc('pdfFields').getByRole('button',{name:'Mapear'}).click();
+  const mapping=loc('pdfMappings').locator('section').first();
+  await mapping.locator('select').nth(0).selectOption('a.xlsx');
+  await mapping.locator('select').nth(1).selectOption('Dados');
+  await mapping.locator('input').fill('A2');
+  await loc('pdfApply').click();assert.equal(await loc('title').inputValue(),'Transferência PDF → Excel');
   await loc('dashboardOpen').click();
   const source=loc('dashboardSources').locator('section').first();
   await source.locator('[data-key=label]').fill('Previsto');

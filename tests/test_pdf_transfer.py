@@ -32,3 +32,13 @@ class PDFTransferTests(unittest.TestCase):
         op=self.op('nota','A2');op['sha256']='0'*64
         with self.assertRaisesRegex(ValueError,'mudou'):engine.simulate(self.root,self.inv,{'operations':[op]})
         with self.assertRaises(ValueError):pdf_transfer.extract(self.root,'../x.pdf')
+    def test_two_documents_two_destinations(self):
+        d=pdf_transfer.analyze(self.root,'Pagamento_000123.pdf','pypdf')
+        f=next(f for f in d['fields'] if f['field']=='valor_pago')
+        op={'op':'pdf_transfer','file':'Controle_Pagamentos.xlsx','sheet':'Pagamentos','cell':'C2','pdf':d['file'],'sha256':d['sha256'],'backend':'pypdf','selection':{k:f[k] for k in ('page','line','value')}|{'type':'money'}}
+        result=engine.simulate(self.root,self.inv,{'operations':[self.op('nota','A2'),op]})
+        self.assertEqual(len(result['outputs']),2)
+        self.assertEqual(len(result['pdf_hashes']),2)
+        w=load_workbook(BytesIO(result['outputs']['Controle_Pagamentos.xlsx']))
+        self.assertEqual(w.active['C2'].value,12000);w.close()
+        self.assertTrue(auditor.verify(self.root,result)['passed'])
