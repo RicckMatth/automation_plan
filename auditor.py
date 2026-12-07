@@ -49,6 +49,26 @@ def verify(root,result):
                     if independent_value is not None and val is not None:
                         recomputed+=1
                         if type(val) not in (int,float) or not math.isclose(float(independent_value),val,rel_tol=1e-12,abs_tol=1e-8):errors.append(f'{file}/{s}!{cell}: recálculo independente divergente.')
+            for op in result['plan']['operations']:
+                if op['op']!='reconcile' or op['file']!=file:continue
+                if any(x['op']!='reconcile' and x['file']==file for x in result['log']):
+                    warnings.append('Conciliação editada depois da criação; totais de origem não conferidos.');continue
+                tab=v[op['sheet']]
+                for name,col in (('expected',3),('paid',4)):
+                    spec=op[name]
+                    if any(x['file']==spec['file'] for x in result['log']):
+                        warnings.append('Origem modificada no fluxo; total independente não conferido.');continue
+                    original=engine.load(engine.within(root,spec['file']))
+                    try:
+                        from openpyxl.utils.cell import column_index_from_string
+                        a,b,c,d=engine.bounds(spec['range']);k=column_index_from_string(spec['amount_column'].upper())
+                        values=[original[spec['sheet']].cell(r,k).value for r in range(b,d+1)]
+                        total=sum((Decimal(str(n)) for n in values if n is not None),Decimal(0))
+                        actual=tab.cell(tab.max_row,col).value;recomputed+=1
+                        if type(actual) not in (int,float) or not math.isclose(float(total),actual,rel_tol=0,abs_tol=0.000001):errors.append(f'{file}: total de {name} divergente da origem.')
+                    finally:original.close()
+                flagged=sum(tab.cell(r,9).value!='CONCILIADO' for r in range(2,tab.max_row))
+                if flagged:warnings.append(str(flagged)+' código(s) com situações de negócio a revisar; não representam falha técnica do motor.')
             # Independent Decimal sums for consolidation from unmodified sources.
             for op in result['plan']['operations']:
                 if op['op']!='consolidate' or op['file']!=file: continue

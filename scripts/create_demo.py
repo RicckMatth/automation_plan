@@ -14,3 +14,6 @@ for year in range(2022,2027):
     w.save(path)
     w.close()
 print('Demonstração: '+str(folder))
+
+from create_reconciliation_demo import create
+print('Conciliação: '+str(create(folder.parent/'demo_conciliacao')))

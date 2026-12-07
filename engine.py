@@ -9,7 +9,7 @@ from openpyxl.formula.translate import Translator
 from openpyxl.styles import PatternFill
 from openpyxl.cell.cell import MergedCell
 from formula_cache import write_cache
-import consolidation
+import consolidation, reconciliation
 
 MAX_FILE = 20 * 1024 * 1024
 MAX_CELLS = 10000
@@ -146,11 +146,12 @@ def simulate(root, inventory, plan):
             if not isinstance(op,dict):
                 raise ValueError('Operação inválida.')
             rel, name, action = op['file'], op['sheet'], op['op']
-            if action=='consolidate':
-                consolidation.validate(op)
+            if action in ('consolidate','reconcile'):
+                creator=consolidation if action=='consolidate' else reconciliation
+                creator.validate(op)
                 if any(rel.casefold()==x.casefold() for x in allowed|created) or (root/rel).exists() or (root/rel).is_symlink():
                     raise ValueError('A consolidação exige um arquivo novo: '+rel)
-                books[rel]=consolidation.make(op,inventory,book,bounds,state,log,step,MAX_CELLS)
+                books[rel]=creator.make(op,inventory,book,bounds,state,log,step,MAX_CELLS)
                 created.add(rel); allowed.add(rel); touched.add(rel)
                 continue
             s = sheet(book(rel),name)

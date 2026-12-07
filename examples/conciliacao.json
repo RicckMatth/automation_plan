@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "name": "Conciliação financeira por código",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "label": "Início",
+      "x": 60,
+      "y": 260,
+      "config": {}
+    },
+    {
+      "id": "match",
+      "type": "operation",
+      "label": "Cruzar e conciliar",
+      "x": 350,
+      "y": 260,
+      "config": {
+        "operations": [
+          {
+            "op": "reconcile",
+            "file": "Conciliacao.xlsx",
+            "sheet": "Conciliacao",
+            "expected": {
+              "file": "Previsao.xlsx",
+              "sheet": "Previsao",
+              "range": "A2:B8",
+              "key_column": "A",
+              "amount_column": "B"
+            },
+            "paid": {
+              "file": "Pagamentos.xlsx",
+              "sheet": "Pagamentos",
+              "range": "A5:C11",
+              "key_column": "B",
+              "amount_column": "C"
+            },
+            "catalog": {
+              "file": "Cadastro.xlsx",
+              "sheet": "Cadastro",
+              "range": "A3:B9",
+              "key_column": "A",
+              "label_column": "B"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "review",
+      "type": "review",
+      "label": "Revisão",
+      "x": 640,
+      "y": 260,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "match",
+      "port": "out"
+    },
+    {
+      "from": "match",
+      "to": "review",
+      "port": "out"
+    }
+  ]
+}
