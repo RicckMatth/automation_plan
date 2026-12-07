@@ -27,6 +27,10 @@ def package(z,result):
             for item in q['sample']:
                 if item['status']!='change':lines.append(f"  {item['cell']}: {item['status']} (preservado)")
             lines.append('Amostra limitada a 100 ocorrências por operação; contagens abrangem todo o intervalo.')
+    if result.get('joins'):
+        lines+=['','RELACIONAMENTOS / SMART JOIN']
+        for q in result['joins']:
+            lines.append(q['file']+' / '+q['sheet']+' | '+json.dumps(q,ensure_ascii=False))
     lines+=['','AUDITORIA DE IA: '+names.get(status,'Desconhecida')]
     if opinion and status=='done':
         lines+=['Parecer consultivo; amostra de '+str(opinion.get('sample_size',0))+' alterações.',str(opinion.get('summary',''))]

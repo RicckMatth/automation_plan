@@ -20,3 +20,6 @@ print('Conciliação: '+str(create(folder.parent/'demo_conciliacao')))
 
 from create_cleaning_demo import create as create_cleaning
 print('Limpeza: '+str(create_cleaning(folder.parent/'demo_limpeza')))
+
+from create_join_demo import create as create_join
+print('Smart Join: '+str(create_join(folder.parent/'demo_join')))

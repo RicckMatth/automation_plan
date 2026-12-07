@@ -2,7 +2,7 @@
 import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
-import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery, cleaning
+import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery, cleaning, smart_join
 from execution_live import Execution
 
 bp=Blueprint('studio',__name__)
@@ -88,6 +88,9 @@ def action():
             studio_store.delete(d['id']); return jsonify(ok=True)
         if op=='ai_build':
             return jsonify(ai_builder.generate(d))
+        if op=='join_preview':
+            root,items=engine.scan(d['path'])
+            return jsonify(smart_join.preview(root,items,d['operation']))
         if op=='quality':
             root,items=engine.scan(d['path'])
             return jsonify(cleaning.diagnostic(root,items,d['file'],d['sheet'],d['range'],d['rule'],d.get('key_column')))

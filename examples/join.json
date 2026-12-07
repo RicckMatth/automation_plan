@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "name": "Relacionar código e período",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "trigger",
+      "label": "Início",
+      "x": 60,
+      "y": 260,
+      "config": {}
+    },
+    {
+      "id": "join",
+      "type": "operation",
+      "label": "Cruzamento composto",
+      "x": 350,
+      "y": 260,
+      "config": {
+        "operations": [
+          {
+            "op": "join",
+            "file": "Relacionamento.xlsx",
+            "sheet": "Resultado",
+            "left": {
+              "file": "Receitas.xlsx",
+              "sheet": "Receitas",
+              "range": "A2:D7",
+              "keys": [
+                "A",
+                "B"
+              ]
+            },
+            "right": {
+              "file": "Pagamentos.xlsx",
+              "sheet": "Pagamentos",
+              "range": "A5:D10",
+              "keys": [
+                "B",
+                "A"
+              ]
+            },
+            "mode": "full",
+            "duplicates": "expand"
+          }
+        ]
+      }
+    },
+    {
+      "id": "review",
+      "type": "review",
+      "label": "Revisão",
+      "x": 640,
+      "y": 260,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "join",
+      "port": "out"
+    },
+    {
+      "from": "join",
+      "to": "review",
+      "port": "out"
+    }
+  ]
+}
