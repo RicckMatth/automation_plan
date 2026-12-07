@@ -1,0 +1,27 @@
+import unittest,tempfile
+from io import BytesIO
+from unittest.mock import patch
+from reportlab.pdfgen import canvas
+import document_ocr
+
+def fixture():
+    words=[{'text':'Valor','box':[10,10,28,12],'confidence':95,'source':'tesseract'},{'text':'total:','box':[45,10,28,12],'confidence':93,'source':'tesseract'},{'text':'R$','box':[80,10,15,12],'confidence':90,'source':'tesseract'},{'text':'1.234,56','box':[100,10,50,12],'confidence':65,'source':'tesseract'}]
+    return {'ok':True,'steps':[{'status':'ok','result':[{}]},{'status':'ok','result':[{'doc':1}]},{'status':'ok','result':[{'pages':[{'page':1,'words':words}]}]}]}
+
+class OCRTests(unittest.TestCase):
+    def test_native_report_and_amount(self):
+        buf=BytesIO();c=canvas.Canvas(buf);c.drawString(30,700,'Test');c.save()
+        with patch.object(document_ocr,'run_cli',return_value=fixture()) as call:
+            report=document_ocr.analyze(buf.getvalue(),'test.pdf','ocrs')
+        self.assertEqual(report['summary']['words'],4)
+        self.assertEqual(report['fields'][0]['field'],'valor_total')
+        self.assertEqual(report['amounts'][0]['value'],'R$ 1.234,56')
+        self.assertEqual(report['amounts'][0]['confidence'],65)
+        self.assertIn('--report',call.call_args.args[0])
+    def test_no_invented_confidence(self):
+        d=fixture();d['steps'][-1]['result'][0]['pages'][0]['words'][0]['confidence']=None
+        self.assertIsNone(document_ocr.parse_words(d,1)[0]['lines'][0]['confidence'])
+    def test_bad_reports(self):
+        with self.assertRaises(ValueError):document_ocr.parse_words({'ok':False},1)
+        with self.assertRaises(ValueError):document_ocr.parse_words(fixture(),2)
+        with self.assertRaises(ValueError):document_ocr.valid_pdf(b'not pdf')

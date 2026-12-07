@@ -5,6 +5,7 @@ from flask import Blueprint, jsonify, request, send_file
 import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery, cleaning, smart_join, dashboard_builder, pdf_transfer
 from execution_live import Execution
 import scheduler
+import document_ocr
 from time import sleep
 
 bp=Blueprint('studio',__name__)
@@ -137,6 +138,7 @@ def action():
             studio_store.delete(d['id']); return jsonify(ok=True)
         if op=='ai_build':
             return jsonify(ai_builder.generate(d))
+        if op=='ocr_status':return jsonify(document_ocr.status())
         if op=='pdf_list':
             root,items=engine.scan(d['path'])
             return jsonify(files=pdf_transfer.inventory(root))
@@ -213,6 +215,18 @@ def action():
             raise ValueError('Ação desconhecida.')
     except Exception as e:
         return jsonify(error=str(e)),400
+
+@bp.post('/api/studio/ocr')
+def ocr_upload():
+    try:
+        request.max_content_length=22*1024*1024
+        uploaded=request.files.get('file')
+        if not uploaded:raise ValueError('Selecione um PDF.')
+        name=(uploaded.filename or 'documento.pdf').replace('\\','/').split('/')[-1][:180]
+        if not name.lower().endswith('.pdf'):raise ValueError('Selecione um arquivo PDF.')
+        return jsonify(document_ocr.analyze(uploaded.stream.read(document_ocr.pdf_transfer.MAX_BYTES+1),name,request.form.get('engine','auto')))
+    except Exception as e:
+        return jsonify(error=str(e) if isinstance(e,ValueError) else 'Falha interna no reconhecimento. Confira o documento e o motor.'),400
 
 @bp.post('/api/studio/upload')
 def upload():
