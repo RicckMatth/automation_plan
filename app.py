@@ -4,7 +4,7 @@ from threading import RLock
 import secrets, json, urllib.request
 import engine
 from codespace_guard import CodespaceGuard
-from studio import bp as studio_bp
+from studio import bp as studio_bp, start_scheduler
 
 app=Flask(__name__,static_folder='static',static_url_path='/static')
 app.config['MAX_CONTENT_LENGTH']=1024*1024
@@ -94,4 +94,5 @@ if __name__=='__main__':
         print('Chave de acesso: '+codespace.password,flush=True)
         print('Pasta de demonstração: '+str(codespace.folder/'demo'),flush=True)
         print('Mantenha a porta 8765 PRIVADA. Não compartilhe a chave.',flush=True)
+    start_scheduler()
     app.run(host='127.0.0.1',port=8765,debug=False,threaded=True)

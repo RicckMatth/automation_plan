@@ -4,6 +4,8 @@ from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
 import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery, cleaning, smart_join, dashboard_builder, pdf_transfer
 from execution_live import Execution
+import scheduler
+from time import sleep
 
 bp=Blueprint('studio',__name__)
 lock=RLock()
@@ -68,6 +70,28 @@ def worker(j,path,graph):
         with lock: j.update(status='cancelled' if j['cancel'].is_set() else 'error',phase='cancelado' if j['cancel'].is_set() else 'falhou',error=str(e),result=None)
         history_record(j,j['status'])
 
+def start_job(path,graph,schedule_id=None):
+    global job
+    job={'id':secrets.token_urlsafe(24),'name':str(graph.get('name','Fluxo'))[:100],'status':'running','phase':'inventariando','nodes':{},'cancel':Event(),'result':None,'live':Execution(),'schedule_id':schedule_id,'graph':graph,'path':path,'released':False}
+    history_record(job,'executando')
+    Thread(target=worker,args=(job,path,graph),daemon=True).start()
+    return job
+
+def scheduler_loop():
+    while True:
+        try:
+            with lock:
+                if not job or (job['status']!='running' and (job['status']!='review' or job.get('released'))):
+                    item=scheduler.claim()
+                    if item:start_job(item['path'],item['graph'],item['id'])
+        except Exception:
+            # Do not expose file paths or kill the application on scheduler errors.
+            pass
+        sleep(10)
+
+def start_scheduler():
+    Thread(target=scheduler_loop,daemon=True,name='studio-scheduler').start()
+
 @bp.get('/studio')
 def page():
     from flask import current_app
@@ -78,6 +102,29 @@ def action():
     global job
     try:
         d=request.get_json(); op=d.get('action')
+        if op=='schedule_save':
+            root,items=engine.scan(d['path'])
+            graph=d['graph'];plan=flow.compile_graph(graph,items)
+            if any(x['op']=='pdf_transfer' for x in plan['operations']):raise ValueError('Mapeamentos PDF atuais não são agendáveis.')
+            return jsonify(id=scheduler.save(root,graph,d['spec']))
+        if op=='schedule_toggle':
+            scheduler.toggle(d['schedule'],d['enabled']);return jsonify(ok=True)
+        if op=='schedule_delete':
+            scheduler.delete(d['schedule']);return jsonify(ok=True)
+        if op=='schedule_list':
+            with lock:
+                active={k:job[k] for k in ('id','name','status','phase','schedule_id')} if job and job.get('schedule_id') and not job.get('released') else None
+            return jsonify(schedules=scheduler.listing(),active=active)
+        if op=='schedule_attach':
+            with lock:
+                if not job or not job.get('schedule_id') or job.get('released') or d.get('id')!=job['id']:raise ValueError('Execução agendada indisponível.')
+                return jsonify(graph=job['graph'],path=job['path'],id=job['id'])
+        if op=='schedule_discard':
+            with lock:
+                if not job or not job.get('schedule_id') or d.get('id')!=job['id'] or job['status']=='running' or job.get('audit_state',{}).get('status')=='running':raise ValueError('Execução não pode ser descartada agora.')
+                job['released']=True
+                history_record(job,'descartado')
+                return jsonify(ok=True)
         if op=='library_list': return jsonify(flows=studio_store.list_flows(),history=studio_store.history())
         if op=='library_save':
             path=d.get('path','')
@@ -120,13 +167,12 @@ def action():
             return jsonify(engine.preview(root,d['file'],d['sheet']))
         with lock:
             if op=='run':
-                if job and job['status']=='running': raise ValueError('Já existe uma execução em andamento.')
+                if job and (job['status']=='running' or job.get('audit_state',{}).get('status')=='running'): raise ValueError('Já existe uma execução ou auditoria em andamento.')
+                if job and job.get('schedule_id') and job['status']=='review' and not job.get('released'):raise ValueError('Revise ou descarte o resultado agendado na central de agendamentos.')
                 graph=d['graph']; flow.validate(graph)
                 path=d['path']
                 if not isinstance(path,str) or not path.strip(): raise ValueError('Informe a pasta autorizada.')
-                job={'id':secrets.token_urlsafe(24),'name':str(graph.get('name','Fluxo'))[:100],'status':'running','phase':'inventariando','nodes':{},'cancel':Event(),'result':None,'live':Execution()}
-                history_record(job,'executando')
-                Thread(target=worker,args=(job,path,graph),daemon=True).start()
+                start_job(path,graph)
                 return jsonify(id=job['id'])
             if not job or d.get('id')!=job['id']: raise ValueError('Execução inexistente ou substituída.')
             if op=='stop':
@@ -159,6 +205,7 @@ def action():
                 if job['result'].get('ai_status')=='running': raise ValueError('A auditoria IA está em andamento. Aguarde o parecer para baixar o pacote completo.')
                 if job['result'].get('ai_status')=='error' and d.get('without_ai') is not True: raise ValueError('A auditoria IA falhou. Confirme a exportação sem parecer ou tente novamente.')
                 package=engine.export(job['root'],job['result'])
+                job['released']=True
                 history_record(job,'exportado',{'files':len(job['result']['outputs']),'changes':len(job['result']['log']),'ai_status':job['result'].get('ai_status')})
                 return send_file(package,mimetype='application/zip',as_attachment=True,download_name='automation-studio-'+job['id'][:8]+'.zip')
             raise ValueError('Ação desconhecida.')

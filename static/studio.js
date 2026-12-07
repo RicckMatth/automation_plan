@@ -27,7 +27,7 @@ function initial(template=false){const a=make('trigger',65,260),b=make(template?
 function invalidate(){executionState=null;result=null;runId=null;states={};$('showReview').disabled=true;$('approve').checked=false;$('export').disabled=true;}
 function changed(){invalidate();draw();inspector();connections();}
 function reset(g){graph=g;onFlowReset();selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
-function sync(){for(const k of ['pdfOpen','dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen','pdfOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
+function sync(){for(const k of ['scheduleOpen','pdfOpen','dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen','pdfOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
 async function api(action,data={},blob=false){const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':token},body:JSON.stringify({action,...data})});if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error||m}catch{}throw Error(m);}return blob?r.blob():r.json();}
 function add(type){if(running||scanning)return;if(graph.nodes.length>=40)return message('Limite de 40 nós.',true);if(['trigger','review'].includes(type)&&graph.nodes.some(n=>n.type===type))return message('Já existe este nó obrigatório.',true);const n=make(type,view[0]+view[2]/2-95,view[1]+view[3]/2-40);n.x=Math.max(-4500,Math.min(4500,n.x));n.y=Math.max(-4500,Math.min(4500,n.y));graph.nodes.push(n);selected=n.id;changed();}
 for(const [type,d] of Object.entries(defs)){const b=el('button',undefined,'tile type-'+type);b.append(el('span',d[2]));const text=el('span',d[0]);text.append(el('small',d[1]));b.append(text);b.onclick=()=>add(type);$('palette').append(b);}
@@ -615,3 +615,43 @@ $('pdfApply').onclick=()=>{
  if(!confirm('Carregar mapeamento no editor? A simulação verificará as evidências e células vazias.'))return;
  reset({version:1,name:'Transferência PDF → Excel',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'pdf',type:'operation',label:'Transferir campos PDF',x:350,y:260,config:{operations:ops}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'pdf',port:'out'},{from:'pdf',to:'review',port:'out'}]});$('pdfDialog').close();$('fit').click();
 };
+
+let scheduleBusy=false;
+const scheduleFmt=v=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+function scheduleFields(){const f=$('scheduleFrequency').value;$('scheduleWeekLabel').hidden=f!=='weekly';$('scheduleDayLabel').hidden=f!=='monthly';}
+$('scheduleFrequency').onchange=scheduleFields;
+function scheduleLock(b){scheduleBusy=b;$('scheduleSave').disabled=b;$('scheduleRefresh').disabled=b;for(const x of $('scheduleList').querySelectorAll('button'))x.disabled=b;for(const x of $('scheduleActive').querySelectorAll('button'))x.disabled=b;}
+async function scheduleLoad(){
+ if(scheduleBusy)return;scheduleLock(true);
+ try{
+  const d=await api('schedule_list');const list=$('scheduleList');list.replaceChildren();
+  for(const s of d.schedules){const item=el('section',undefined,'scheduleItem'),head=el('div',undefined,'dashboardSourceHead'),toggle=el('button',s.enabled?'Pausar':'Ativar'),del=el('button','Excluir');
+   head.append(el('strong',s.name),el('span',s.enabled?'Ativo':'Pausado'));item.append(head,el('p',s.spec.frequency==='daily'?'Diária':s.spec.frequency==='weekly'?'Semanal':'Mensal'),el('p','Próxima: '+scheduleFmt(s.due)),el('small',s.last||'Ainda não executado'));
+   toggle.onclick=async()=>{try{await api('schedule_toggle',{schedule:s.id,enabled:!s.enabled});await scheduleLoad();}catch(e){$('scheduleStatus').textContent=e.message;}};
+   del.onclick=async()=>{if(confirm('Excluir este agendamento?')){try{await api('schedule_delete',{schedule:s.id});await scheduleLoad();}catch(e){$('scheduleStatus').textContent=e.message;}}};item.append(toggle,del);list.append(item);}
+  if(!d.schedules.length)list.append(el('p','Nenhum agendamento criado.'));
+  const active=$('scheduleActive');active.replaceChildren();
+  if(d.active){const box=el('section',undefined,'scheduleItem');box.append(el('strong','Execução agendada · '+d.active.name),el('p',d.active.phase));const open=el('button','Acompanhar / revisar','primary');open.onclick=()=>scheduleAttach(d.active.id);box.append(open);
+   if(d.active.status!=='running'){const discard=el('button','Descartar resultado');discard.onclick=async()=>{if(confirm('Descartar este resultado sem aplicar?')){try{await api('schedule_discard',{id:d.active.id});await scheduleLoad();}catch(e){$('scheduleStatus').textContent=e.message;}}};box.append(discard);}active.append(box);}
+  $('scheduleStatus').textContent='Lista atualizada. Resultados permanecem em memória até exportação, descarte ou reinício.';
+ }catch(e){$('scheduleStatus').textContent=e.message;}finally{scheduleLock(false);}
+}
+$('scheduleOpen').onclick=()=>{if(running||scanning||!token)return;$('scheduleScope').textContent='Fluxo atual: '+graph.name+' · '+($('path').value||'sem pasta');scheduleFields();$('scheduleDialog').showModal();scheduleLoad();};
+$('scheduleClose').onclick=()=>$('scheduleDialog').close();
+$('scheduleRefresh').onclick=scheduleLoad;
+$('scheduleSave').onclick=async()=>{
+ if(scheduleBusy||running||scanning)return;
+ if(!confirm('Agendar uma cópia do fluxo atual? A execução será apenas uma simulação, sem gravar originais.'))return;
+ scheduleLock(true);
+ try{await api('schedule_save',{path:$('path').value.trim(),graph,spec:{frequency:$('scheduleFrequency').value,time:$('scheduleTime').value,weekday:Number($('scheduleWeek').value),day:Number($('scheduleDay').value)}});}
+ catch(e){$('scheduleStatus').textContent=e.message;scheduleLock(false);return;}
+ scheduleLock(false);scheduleLoad();
+};
+async function scheduleAttach(id){
+ if(running||scanning||scheduleBusy)return;scheduleLock(true);
+ try{
+  const d=await api('schedule_attach',{id});$('scheduleDialog').close();$('path').value=d.path;reset(d.graph);runId=d.id;running=true;sync();
+  let status;do{status=await api('status',{id});states=status.nodes;executionState=status;renderExecution();draw();logs(status);message(status.phase);if(status.status==='running')await new Promise(r=>setTimeout(r,800));}while(status.status==='running');
+  if(status.status==='review'){result=status;showReview();}else message(status.error||status.phase,status.status==='error');
+ }catch(e){message(e.message,true);}finally{running=false;sync();renderExecution();scheduleLock(false);}
+}
