@@ -81,7 +81,7 @@ def scheduler_loop():
     while True:
         try:
             with lock:
-                if not job or (job['status']!='running' and (job['status']!='review' or job.get('released'))):
+                if not job or (job['status']!='running' and job.get('audit_state',{}).get('status')!='running' and (job['status']!='review' or job.get('released'))):
                     item=scheduler.claim()
                     if item:start_job(item['path'],item['graph'],item['id'])
         except Exception:
@@ -104,7 +104,9 @@ def action():
         d=request.get_json(); op=d.get('action')
         if op=='schedule_save':
             root,items=engine.scan(d['path'])
-            graph=d['graph'];plan=flow.compile_graph(graph,items)
+            graph=d['graph'];flow.validate(graph)
+            if any(n['type']=='ai' for n in graph['nodes']):raise ValueError('Agende apenas fluxos determinísticos.')
+            plan=flow.compile_graph(graph,items)
             if any(x['op']=='pdf_transfer' for x in plan['operations']):raise ValueError('Mapeamentos PDF atuais não são agendáveis.')
             return jsonify(id=scheduler.save(root,graph,d['spec']))
         if op=='schedule_toggle':
@@ -118,7 +120,7 @@ def action():
         if op=='schedule_attach':
             with lock:
                 if not job or not job.get('schedule_id') or job.get('released') or d.get('id')!=job['id']:raise ValueError('Execução agendada indisponível.')
-                return jsonify(graph=job['graph'],path=job['path'],id=job['id'])
+                return jsonify(graph=job['graph'],path=job['path'],id=job['id'],inventory=job.get('inventory',[]))
         if op=='schedule_discard':
             with lock:
                 if not job or not job.get('schedule_id') or d.get('id')!=job['id'] or job['status']=='running' or job.get('audit_state',{}).get('status')=='running':raise ValueError('Execução não pode ser descartada agora.')

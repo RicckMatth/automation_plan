@@ -131,8 +131,8 @@ $('uploadFolder').onclick=()=>$('sheetFolder').click();
 async function uploadSheets(input){
  if(scanning||running)return;
  const files=Array.from(input.files).filter(f=>/\.(xlsx|pdf)$/i.test(f.name)&&!f.name.startsWith('~$'));
- if(!files.length){message('Nenhum XLSX selecionado.',true);input.value='';return;}
- if(!confirm('Copiar '+files.length+' planilha(s) para o ambiente do servidor? Use somente dados autorizados.')){input.value='';return;}
+ if(!files.length){message('Nenhum XLSX ou PDF selecionado.',true);input.value='';return;}
+ if(!confirm('Copiar '+files.length+' arquivo(s) para o ambiente do servidor? Use somente dados autorizados.')){input.value='';return;}
  scanning=true;invalidate();sync();message('Importando planilhas...');
  try{
   const form=new FormData();
@@ -648,9 +648,9 @@ $('scheduleSave').onclick=async()=>{
  scheduleLock(false);scheduleLoad();
 };
 async function scheduleAttach(id){
- if(running||scanning||scheduleBusy)return;scheduleLock(true);
+ if(running||scanning||scheduleBusy)return;if(!confirm('Carregar o fluxo agendado no editor?'))return;scheduleLock(true);
  try{
-  const d=await api('schedule_attach',{id});$('scheduleDialog').close();$('path').value=d.path;reset(d.graph);runId=d.id;running=true;sync();
+  const d=await api('schedule_attach',{id});$('scheduleDialog').close();$('path').value=d.path;inventory=d.inventory||[];$('inventoryText').textContent=inventory.length+' arquivo(s) identificado(s).';$('inventory').replaceChildren(...inventory.map(f=>el('div',f.file+' · '+(f.error||f.sheets.map(s=>s.name).join(', ')))));reset(d.graph);runId=d.id;running=true;sync();
   let status;do{status=await api('status',{id});states=status.nodes;executionState=status;renderExecution();draw();logs(status);message(status.phase);if(status.status==='running')await new Promise(r=>setTimeout(r,800));}while(status.status==='running');
   if(status.status==='review'){result=status;showReview();}else message(status.error||status.phase,status.status==='error');
  }catch(e){message(e.message,true);}finally{running=false;sync();renderExecution();scheduleLock(false);}

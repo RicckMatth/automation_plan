@@ -34,7 +34,8 @@ def save(path,graph,spec,clock=None):
     for node in graph['nodes']:
         if node['type']=='ai':raise ValueError('Agende apenas fluxos determinísticos, sem nó de IA.')
         cfg=node.get('config',{})
-        if any(isinstance(op,dict) and op.get('op')=='pdf_transfer' for op in cfg.get('operations',[]) if isinstance(cfg.get('operations'),list)):raise ValueError('Mapeamento PDF vinculado a um documento ainda não pode ser agendado.')
+        ops=cfg.get('operations',[])
+        if isinstance(ops,list) and any(isinstance(op,dict) and op.get('op')=='pdf_transfer' for op in ops):raise ValueError('Mapeamento PDF vinculado a um documento ainda não pode ser agendado.')
     raw=json.dumps(graph,ensure_ascii=False,allow_nan=False)
     if len(raw.encode())>512000:raise ValueError('Fluxo acima do limite.')
     ident=secrets.token_hex(12);due=next_due(spec,clock or now()).isoformat()
