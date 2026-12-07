@@ -2,7 +2,7 @@
 import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
-import engine, flow, ai_builder, live_preview, upload_workspace, auditor
+import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store
 
 bp=Blueprint('studio',__name__)
 lock=RLock()
@@ -13,14 +13,23 @@ class Cancelled(Exception): pass
 def check(cancel):
     if cancel.is_set(): raise Cancelled('Execução cancelada.')
 
+def history_record(j,status,details=None):
+    try: studio_store.record(j,status,details)
+    except Exception: pass  # History failure must not invalidate an Excel simulation.
+
 def audit_worker(j,data):
     try:
         report=auditor.review(data,j['result'],j['result']['validation'])
         with lock:
             j['result']['ai_audit']=report
             j['audit_state']={'status':'done','report':report}
+            j['result']['ai_status']='done'
+            history_record(j,'auditado',{'files':len(j['result']['outputs']),'changes':len(j['result']['log']),'ai_status':'done'})
     except Exception as e:
-        with lock: j['audit_state']={'status':'error','error':str(e) if isinstance(e,ValueError) else 'Falha interna do auditor. Tente novamente.'}
+        with lock:
+            j['audit_state']={'status':'error','error':str(e) if isinstance(e,ValueError) else 'Falha interna do auditor. Tente novamente.'}
+            j['result']['ai_status']='error'
+            history_record(j,'falha na IA',{'ai_status':'error'})
     finally:
         data.clear()
 
@@ -37,13 +46,17 @@ def worker(j,path,graph):
         result=engine.simulate(root,inventory,plan)
         report=auditor.verify(root,result)
         result['validation']=report
+        result['ai_status']='idle'
         check(j['cancel'])
         with lock:
             j.update(status='review',phase='aguardando aprovação',result=result,root=root)
+            history_record(j,'revisão',{'files':len(result['outputs']),'changes':len(result['log']),'pending':report['pending'],'passed':report['passed']})
     except Cancelled:
         with lock: j.update(status='cancelled',phase='cancelado',result=None)
+        history_record(j,'cancelado')
     except Exception as e:
         with lock: j.update(status='cancelled' if j['cancel'].is_set() else 'error',phase='cancelado' if j['cancel'].is_set() else 'falhou',error=str(e),result=None)
+        history_record(j,j['status'])
 
 @bp.get('/studio')
 def page():
@@ -55,6 +68,11 @@ def action():
     global job
     try:
         d=request.get_json(); op=d.get('action')
+        if op=='library_list': return jsonify(flows=studio_store.list_flows(),history=studio_store.history())
+        if op=='library_save': return jsonify(id=studio_store.save(d['graph'],d.get('project','Geral')))
+        if op=='library_load': return jsonify(graph=studio_store.load(d['id']))
+        if op=='library_delete':
+            studio_store.delete(d['id']); return jsonify(ok=True)
         if op=='ai_build':
             return jsonify(ai_builder.generate(d))
         if op=='scan':
@@ -70,7 +88,8 @@ def action():
                 graph=d['graph']; flow.validate(graph)
                 path=d['path']
                 if not isinstance(path,str) or not path.strip(): raise ValueError('Informe a pasta autorizada.')
-                job={'id':secrets.token_urlsafe(24),'status':'running','phase':'inventariando','nodes':{},'cancel':Event(),'result':None}
+                job={'id':secrets.token_urlsafe(24),'name':str(graph.get('name','Fluxo'))[:100],'status':'running','phase':'inventariando','nodes':{},'cancel':Event(),'result':None}
+                history_record(job,'executando')
                 Thread(target=worker,args=(job,path,graph),daemon=True).start()
                 return jsonify(id=job['id'])
             if not job or d.get('id')!=job['id']: raise ValueError('Execução inexistente ou substituída.')
@@ -81,7 +100,7 @@ def action():
                 data={k:job[k] for k in ('id','status','phase','nodes')}
                 if 'error' in job: data['error']=job['error']
                 if job['status']=='review':
-                    result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'],catalog=live_preview.catalog(result),validation=result['validation'],ai_audit=result.get('ai_audit'))
+                    result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'],catalog=live_preview.catalog(result),validation=result['validation'],ai_audit=result.get('ai_audit'),ai_status=result.get('ai_status','idle'))
                 return jsonify(data)
             if op=='preview_result':
                 if job['status']!='review': raise ValueError('Simule o fluxo primeiro.')
@@ -91,6 +110,8 @@ def action():
                 if d.get('consent') is not True: raise ValueError('Autorize envio do contexto ao auditor externo.')
                 if job.get('audit_state',{}).get('status')=='running': raise ValueError('Auditoria de IA já em andamento.')
                 job['audit_state']={'status':'running'}
+                job['result']['ai_status']='running'
+                job['result'].pop('ai_audit',None)
                 Thread(target=audit_worker,args=(job,dict(d)),daemon=True).start()
                 return jsonify(status='running'),202
             if op=='ai_audit_status':
@@ -98,7 +119,11 @@ def action():
             if op=='export':
                 if job['status']!='review' or d.get('approved') is not True: raise ValueError('Revise e aprove a execução primeiro.')
                 if not job['result']['validation']['passed']: raise ValueError('Auditoria técnica detectou divergências; exportação bloqueada.')
-                return send_file(engine.export(job['root'],job['result']),mimetype='application/zip',as_attachment=True,download_name='automation-studio.zip')
+                if job['result'].get('ai_status')=='running': raise ValueError('A auditoria IA está em andamento. Aguarde o parecer para baixar o pacote completo.')
+                if job['result'].get('ai_status')=='error' and d.get('without_ai') is not True: raise ValueError('A auditoria IA falhou. Confirme a exportação sem parecer ou tente novamente.')
+                package=engine.export(job['root'],job['result'])
+                history_record(job,'exportado',{'files':len(job['result']['outputs']),'changes':len(job['result']['log']),'ai_status':job['result'].get('ai_status')})
+                return send_file(package,mimetype='application/zip',as_attachment=True,download_name='automation-studio-'+job['id'][:8]+'.zip')
             raise ValueError('Ação desconhecida.')
     except Exception as e:
         return jsonify(error=str(e)),400

@@ -7,7 +7,7 @@ from formula_cache import Evaluator
 
 def validate(op):
     if not isinstance(op,dict): raise ValueError('Consolidação inválida.')
-    allowed={'op','file','sheet','pattern','source_sheet','columns','include_total','workflow_node'}
+    allowed={'op','file','sheet','pattern','source_sheet','columns','include_total','chart','workflow_node'}
     if set(op)-allowed: raise ValueError('Campos extras na consolidação.')
     filename=op.get('file')
     if not isinstance(filename,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,90}\.xlsx',filename,re.I) or '..' in filename:
@@ -18,6 +18,7 @@ def validate(op):
     for k in ('pattern','source_sheet'):
         if not isinstance(op.get(k),str) or not 1<=len(op[k])<=250: raise ValueError('Filtro ou aba de origem inválido.')
     if type(op.get('include_total',False)) is not bool: raise ValueError('include_total deve ser booleano.')
+    if type(op.get('chart',False)) is not bool: raise ValueError('chart deve ser booleano.')
     cols=op.get('columns')
     if not isinstance(cols,list) or not 1<=len(cols)<=20: raise ValueError('Use 1 a 20 colunas.')
     headers=set(); numeric=set()
@@ -101,6 +102,12 @@ def make(op, inventory, get_book, bounds, state, log, step, max_cells):
         ws.auto_filter.ref='A1:'+get_column_letter(len(cols))+str(len(items)+1)
         for col in range(1,len(cols)+1):
             ws.column_dimensions[get_column_letter(col)].width=34 if cols[col-1]['kind']=='source_file' else max(18,min(40,len(cols[col-1]['header'])+4))
+        if op.get('chart'):
+            from openpyxl.chart import BarChart, Reference
+            if not numeric or cols[0]['kind']!='source_file': raise ValueError('Gráfico exige fonte e colunas numéricas.')
+            chart=BarChart();chart.title='Comparativo por arquivo';chart.y_axis.title='Valor';chart.x_axis.title='Arquivo';chart.width=26;chart.height=13
+            for col in sorted(numeric): chart.add_data(Reference(ws,min_col=col,min_row=1,max_row=len(items)+1),titles_from_data=True)
+            chart.set_categories(Reference(ws,min_col=1,min_row=2,max_row=len(items)+1));ws.add_chart(chart,'A'+str(len(items)+5))
         return wb
     except Exception:
         wb.close()
