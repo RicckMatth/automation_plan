@@ -40,7 +40,7 @@ class NextTests(unittest.TestCase):
                 self.assertNotIn('SECRET',str(error.exception))
     def test_auditor_worker_preserves_simulation(self):
         import studio
-        j={'result':{'validation':{'passed':True},'outputs':{'x':b'data'}}}
+        j={'id':'test-audit','name':'Teste','result':{'validation':{'passed':True},'outputs':{'x':b'data'},'log':[]}}
         data={'key':'secret'}
         with patch.object(auditor,'review',side_effect=ValueError('Tempo limite')):
             studio.audit_worker(j,data)
@@ -51,4 +51,5 @@ class NextTests(unittest.TestCase):
         with patch.object(auditor,'review',return_value={'summary':'ok'}):
             studio.audit_worker(j,{})
         self.assertEqual(j['audit_state']['status'],'done')
+        self.assertEqual(j['result']['ai_status'],'done')
         self.assertEqual(j['result']['ai_audit'],{'summary':'ok'})

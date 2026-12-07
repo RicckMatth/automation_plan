@@ -24,7 +24,7 @@ def audit_worker(j,data):
             j['result']['ai_audit']=report
             j['audit_state']={'status':'done','report':report}
             j['result']['ai_status']='done'
-            history_record(j,'auditado',{'files':len(j['result']['outputs']),'changes':len(j['result']['log']),'ai_status':'done'})
+            history_record(j,'auditado',{'files':len(j['result']['outputs']),'changes':len(j['result'].get('log',[])),'ai_status':'done'})
     except Exception as e:
         with lock:
             j['audit_state']={'status':'error','error':str(e) if isinstance(e,ValueError) else 'Falha interna do auditor. Tente novamente.'}
