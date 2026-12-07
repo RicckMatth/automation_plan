@@ -87,10 +87,13 @@ $('export').onclick=async()=>{if(!result||!$('approve').checked)return;try{$('ex
 reset(initial());fetch('/api/session').then(r=>r.json()).then(d=>{token=d.token;sync();}).catch(e=>message(e.message,true));
 
 let aiProposal=null,aiBusy=false;
+const aiFields=['aiProvider','aiModel','aiKey','aiPrompt','aiSample','aiFile','aiSheet','aiConsent','copilotMode'];
+function setAiBusy(busy){aiBusy=busy;for(const k of aiFields)$(k).disabled=busy;$('aiGenerate').disabled=busy;$('aiClose').disabled=busy;}
+function showCopilotMode(){const enabled=$('copilotMode').checked;$('aiGenerate').textContent=enabled?'Aprimorar fluxo com IA':'Gerar fluxo com IA';$('copilotStatus').textContent=enabled?'Fluxo atual: '+(graph?.name||'Sem nome')+' · '+(graph?.nodes?.length||0)+' nós. A proposta não substitui o original até sua confirmação.':'Crie um novo fluxo ou ative a opção acima para editar o atual.';}
 function aiNote(msg,error=false){$('aiStatus').textContent=msg;$('aiStatus').classList.toggle('error',error);}
 function aiReset(){aiProposal=null;$('aiProposal').hidden=true;$('aiApply').disabled=true;}
 function aiSheets(){const f=inventory.find(x=>x.file===$('aiFile').value);options($('aiSheet'),(f?.sheets||[]).map(s=>[s.name,s.name]));}
-$('aiOpen').onclick=()=>{if(running||scanning)return;if(!inventory.length||!$('path').value.trim()){message('Inventarie a pasta antes de criar com IA.',true);return;}aiReset();$('aiConsent').checked=false;$('copilotMode').checked=false;$('aiSample').checked=false;$('aiSampleFields').hidden=true;$('aiKey').value='';options($('aiFile'),inventory.filter(f=>!f.error).map(f=>[f.file,f.file]));aiSheets();aiNote('');$('aiBuilder').showModal();};
+$('aiOpen').onclick=()=>{if(running||scanning)return;if(!inventory.length||!$('path').value.trim()){message('Inventarie a pasta antes de criar com IA.',true);return;}setAiBusy(false);aiReset();$('aiConsent').checked=false;$('copilotMode').checked=false;showCopilotMode();$('aiSample').checked=false;$('aiSampleFields').hidden=true;$('aiKey').value='';options($('aiFile'),inventory.filter(f=>!f.error).map(f=>[f.file,f.file]));aiSheets();aiNote('');$('aiBuilder').showModal();};
 $('aiClose').onclick=()=>{if(!aiBusy)$('aiBuilder').close();};
 $('aiBuilder').addEventListener('cancel',e=>{if(aiBusy)e.preventDefault();});
 $('aiBuilder').addEventListener('close',()=>{$('aiKey').value='';});
@@ -102,14 +105,13 @@ $('aiGenerate').onclick=async()=>{
  if(aiBusy)return;
  if(!$('aiConsent').checked){aiNote('Confirme a autorização de envio ao provedor.',true);return;}
  if(!$('aiModel').value.trim()||!$('aiPrompt').value.trim()){aiNote('Informe modelo e instrução.',true);return;}
- aiReset();aiBusy=true;$('aiGenerate').disabled=true;$('aiClose').disabled=true;
- for(const k of ['aiProvider','aiModel','aiKey','aiPrompt','aiSample','aiFile','aiSheet','aiConsent','copilotMode'])$(k).disabled=true;
+ aiReset();setAiBusy(true);
  aiNote('Gerando proposta e validando com o motor Excel...');
  try{
   const data=await api('ai_build',{path:$('path').value.trim(),provider:$('aiProvider').value,model:$('aiModel').value.trim(),key:$('aiKey').value.trim(),prompt:$('aiPrompt').value,consent:true,sample:$('aiSample').checked,sample_file:$('aiFile').value,sample_sheet:$('aiSheet').value,current_graph:$('copilotMode').checked?graph:null});
   aiProposal=data.graph;$('aiSummary').textContent=data.operations+' operações · '+data.files+' arquivos · '+data.changes+' alterações · '+data.overwrites+' substituições de valores existentes. Revise antes de carregar.';
   $('aiGraph').textContent=JSON.stringify(data.graph.nodes.map(n=>({etapa:n.label,tipo:n.type,config:n.config})),null,2);$('aiProposal').hidden=false;$('aiApply').disabled=false;aiNote('Proposta pronta. Nenhum original foi alterado.');
- }catch(e){aiNote(e.message,true);}finally{aiBusy=false;$('aiKey').value='';$('aiGenerate').disabled=false;$('aiClose').disabled=false;for(const k of ['aiProvider','aiModel','aiKey','aiPrompt','aiSample','aiFile','aiSheet','aiConsent'])$(k).disabled=false;}
+ }catch(e){aiNote(e.message,true);}finally{$('aiKey').value='';setAiBusy(false);}
 };
 $('aiApply').onclick=()=>{if(!aiProposal||aiBusy)return;if(!confirm('Substituir o fluxo atual pela proposta de IA? Salve o fluxo anterior se precisar.'))return;const g=aiProposal;$('aiBuilder').close();reset(g);$('fit').click();message('Fluxo IA carregado. Confira os nós e clique em Simular fluxo.');aiReset();};
 
@@ -167,7 +169,7 @@ $('auditRun').onclick=async()=>{
  catch(e){if(runId===ident){result.ai_status='error';$('auditStatus').textContent=e.message+' A verificação técnica permanece disponível. Para repetir a consulta, informe a chave novamente se necessário.';}}finally{$('auditKey').value='';$('auditRun').disabled=false;sync();}
 };
 
-$('copilotMode').onchange=()=>{$('aiConsent').checked=false;aiReset();};
+$('copilotMode').onchange=()=>{$('aiConsent').checked=false;aiReset();showCopilotMode();aiNote('Modo alterado. Confirme novamente a autorização de envio.');};
 async function loadLibrary(){
  const d=await api('library_list');$('libraryItems').replaceChildren();
  for(const f of d.flows){const row=el('div',undefined,'libRow');const label=el('span',f.project+' / '+f.name);const open=el('button','Carregar');open.onclick=async()=>{if(!confirm('Substituir fluxo atual?'))return;try{const x=await api('library_load',{id:f.id});reset(x.graph);$('fit').click();$('libraryDialog').close();}catch(e){$('libraryStatus').textContent=e.message;}};const del=el('button','Excluir');del.onclick=async()=>{if(confirm('Excluir esta cópia salva?'))try{await api('library_delete',{id:f.id});await loadLibrary();}catch(e){$('libraryStatus').textContent=e.message;}};row.append(label,open,del);$('libraryItems').append(row);}

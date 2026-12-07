@@ -21,3 +21,4 @@ jobs:
       - run: node --check static/studio.js
 
       - run: bash -n start-codespaces.sh
+      - run: node --test tests/test_copilot_ui.cjs
