@@ -1,5 +1,5 @@
 """AI workflow builder. Request-scoped credentials; no source writes."""
-import json, os, re, urllib.request, urllib.error
+import json, os, re, urllib.request, urllib.error, socket, ssl, http.client
 import flow, engine, consolidation
 
 PROVIDERS={
@@ -19,19 +19,34 @@ Máximo de 20 etapas depois de separar as operações em lotes e 100 operações
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 
+def network_message(error):
+    reason=error.reason if isinstance(error,urllib.error.URLError) else error
+    if isinstance(reason,(TimeoutError,socket.timeout)):
+        return 'Tempo limite da API atingido. O provedor não respondeu a tempo; tente novamente ou use outro modelo.'
+    if isinstance(reason,ssl.SSLCertVerificationError):
+        return 'Falha de validação do certificado TLS. Confira a rede e certificados do servidor.'
+    if isinstance(reason,ssl.SSLError):
+        return 'Falha na conexão TLS com o provedor. Tente novamente; a verificação de certificados continua ativa.'
+    if isinstance(reason,socket.gaierror):
+        return 'Falha de DNS no servidor. Não foi possível localizar o provedor.'
+    if isinstance(reason,(ConnectionError,http.client.HTTPException)):
+        return 'Conexão interrompida pelo servidor ou pela rede antes da resposta completa. Tente novamente.'
+    return 'Falha de rede ao acessar a API. Verifique a conectividade do Codespaces e tente novamente.'
+
 def request_json(url,headers,body):
-    req=urllib.request.Request(url,data=json.dumps(body,ensure_ascii=False).encode(),headers={'Content-Type':'application/json',**headers})
+    req=urllib.request.Request(url,data=json.dumps(body,ensure_ascii=False).encode(),headers={'Content-Type':'application/json','Accept':'application/json',**headers})
     try:
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
-        with opener.open(req,timeout=90) as response:
+        with opener.open(req,timeout=150) as response:
             raw=response.read(2*1024*1024+1)
         if len(raw)>2*1024*1024: raise ValueError('Resposta da IA acima do limite.')
-        return json.loads(raw)
+        try: return json.loads(raw)
+        except (ValueError,UnicodeError): raise ValueError('O provedor não retornou uma resposta JSON válida.') from None
     except urllib.error.HTTPError as e:
-        hints={400:'modelo ou formato não suportado',401:'chave inválida',403:'acesso negado',404:'modelo não encontrado',429:'limite ou cota excedida',500:'falha do provedor',503:'provedor indisponível'}
-        raise ValueError('API HTTP '+str(e.code)+': '+hints.get(e.code,'erro do provedor')+'. Confira modelo, chave e cota.') from None
-    except (urllib.error.URLError,TimeoutError):
-        raise ValueError('Não foi possível conectar ao provedor. Confira rede e disponibilidade.') from None
+        hints={400:'modelo ou formato não suportado',401:'chave inválida',403:'acesso negado',404:'modelo não encontrado',408:'tempo limite do provedor',429:'limite ou cota excedida',500:'falha do provedor',502:'gateway indisponível',503:'provedor indisponível',504:'tempo limite do gateway'}
+        raise ValueError('API HTTP '+str(e.code)+': '+hints.get(e.code,'erro do provedor')+'. Confira modelo, chave, cota ou disponibilidade.') from None
+    except (urllib.error.URLError,TimeoutError,OSError,http.client.HTTPException) as e:
+        raise ValueError(network_message(e)) from None
 
 def call(provider,model,key,context,transport=request_json,rules=RULES):
     if provider not in PROVIDERS: raise ValueError('Provedor desconhecido.')

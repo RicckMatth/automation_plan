@@ -154,7 +154,15 @@ $('auditProvider').onchange=()=>{$('auditConsent').checked=false;$('auditKey').v
 $('closeReview').addEventListener('click',()=>{$('auditKey').value='';$('auditConsent').checked=false;});
 $('auditRun').onclick=async()=>{
  if(!result||!$('auditConsent').checked||!$('auditModel').value.trim()){$('auditStatus').textContent='Informe modelo e autorize o envio.';return;}
- const ident=runId;$('auditRun').disabled=true;$('auditStatus').textContent='Consultando auditor...';
- try{const report=await api('ai_audit',{id:ident,provider:$('auditProvider').value,model:$('auditModel').value.trim(),key:$('auditKey').value.trim(),consent:true,include_values:$('auditValues').checked});if(runId!==ident)return;result.ai_audit=report;renderAI(report);$('auditStatus').textContent='Parecer recebido. Não altera os arquivos.';}
- catch(e){$('auditStatus').textContent=e.message;}finally{$('auditKey').value='';$('auditRun').disabled=false;}
+ const ident=runId;$('auditRun').disabled=true;$('auditStatus').textContent='Consultando auditor... A simulação permanece disponível.';
+ try{
+  await api('ai_audit',{id:ident,provider:$('auditProvider').value,model:$('auditModel').value.trim(),key:$('auditKey').value.trim(),consent:true,include_values:$('auditValues').checked});
+  $('auditKey').value='';
+  let state;
+  do{if(runId!==ident)return;await new Promise(resolve=>setTimeout(resolve,1500));if(runId!==ident)return;state=await api('ai_audit_status',{id:ident});}while(state.status==='running');
+  if(runId!==ident)return;
+  if(state.status!=='done')throw Error(state.error||'Auditoria não concluída.');
+  result.ai_audit=state.report;renderAI(state.report);$('auditStatus').textContent='Parecer recebido. Não altera os arquivos.';
+ }
+ catch(e){if(runId===ident)$('auditStatus').textContent=e.message+' A verificação técnica permanece disponível. Para repetir a consulta, informe a chave novamente se necessário.';}finally{$('auditKey').value='';$('auditRun').disabled=false;}
 };

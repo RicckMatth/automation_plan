@@ -13,6 +13,17 @@ class Cancelled(Exception): pass
 def check(cancel):
     if cancel.is_set(): raise Cancelled('Execução cancelada.')
 
+def audit_worker(j,data):
+    try:
+        report=auditor.review(data,j['result'],j['result']['validation'])
+        with lock:
+            j['result']['ai_audit']=report
+            j['audit_state']={'status':'done','report':report}
+    except Exception as e:
+        with lock: j['audit_state']={'status':'error','error':str(e) if isinstance(e,ValueError) else 'Falha interna do auditor. Tente novamente.'}
+    finally:
+        data.clear()
+
 def worker(j,path,graph):
     try:
         def emit(node,status,message):
@@ -77,9 +88,13 @@ def action():
                 return jsonify(live_preview.compare(job['root'],job['result'],d['file'],d['sheet'],d.get('row',1),d.get('col',1)))
             if op=='ai_audit':
                 if job['status']!='review': raise ValueError('Simule primeiro.')
-                report=auditor.review(d,job['result'],job['result']['validation'])
-                job['result']['ai_audit']=report
-                return jsonify(report)
+                if d.get('consent') is not True: raise ValueError('Autorize envio do contexto ao auditor externo.')
+                if job.get('audit_state',{}).get('status')=='running': raise ValueError('Auditoria de IA já em andamento.')
+                job['audit_state']={'status':'running'}
+                Thread(target=audit_worker,args=(job,dict(d)),daemon=True).start()
+                return jsonify(status='running'),202
+            if op=='ai_audit_status':
+                return jsonify(job.get('audit_state',{'status':'idle'}))
             if op=='export':
                 if job['status']!='review' or d.get('approved') is not True: raise ValueError('Revise e aprove a execução primeiro.')
                 if not job['result']['validation']['passed']: raise ValueError('Auditoria técnica detectou divergências; exportação bloqueada.')

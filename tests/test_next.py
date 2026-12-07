@@ -28,3 +28,27 @@ class NextTests(unittest.TestCase):
             with self.assertRaises(ValueError):upload_workspace.import_files([FileStorage(stream=BytesIO(b'x'),filename='x.xlsx')],['../x.xlsx'])
     def test_ai_auditor_requires_consent(self):
         with self.assertRaises(ValueError):auditor.review({}, {}, {},lambda *a,**k:self.fail('called'))
+
+    def test_network_diagnostics_without_secrets(self):
+        import ai_builder,urllib.error,socket,ssl,http.client
+        cases=[(urllib.error.URLError(TimeoutError('SECRET')),'Tempo limite'),(urllib.error.URLError(socket.gaierror('SECRET')),'DNS'),(urllib.error.URLError(ssl.SSLError('SECRET')),'TLS'),(http.client.RemoteDisconnected('SECRET'),'interrompida')]
+        for exc,expected in cases:
+            with patch('urllib.request.build_opener') as mock:
+                mock.return_value.open.side_effect=exc
+                with self.assertRaisesRegex(ValueError,expected) as error:
+                    ai_builder.request_json('https://example.org',{'Authorization':'SECRET'},{})
+                self.assertNotIn('SECRET',str(error.exception))
+    def test_auditor_worker_preserves_simulation(self):
+        import studio
+        j={'result':{'validation':{'passed':True},'outputs':{'x':b'data'}}}
+        data={'key':'secret'}
+        with patch.object(auditor,'review',side_effect=ValueError('Tempo limite')):
+            studio.audit_worker(j,data)
+        self.assertEqual(j['audit_state']['status'],'error')
+        self.assertTrue(j['result']['validation']['passed'])
+        self.assertEqual(j['result']['outputs'],{'x':b'data'})
+        self.assertEqual(data,{})
+        with patch.object(auditor,'review',return_value={'summary':'ok'}):
+            studio.audit_worker(j,{})
+        self.assertEqual(j['audit_state']['status'],'done')
+        self.assertEqual(j['result']['ai_audit'],{'summary':'ok'})
