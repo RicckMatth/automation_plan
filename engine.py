@@ -8,6 +8,7 @@ from openpyxl.utils.cell import range_boundaries, get_column_letter
 from openpyxl.formula.translate import Translator
 from openpyxl.styles import PatternFill
 from openpyxl.cell.cell import MergedCell
+from formula_cache import write_cache
 
 MAX_FILE = 20 * 1024 * 1024
 MAX_CELLS = 10000
@@ -204,7 +205,11 @@ def simulate(root, inventory, plan):
         for rel in sorted(touched):
             buf=BytesIO()
             books[rel].save(buf)
-            outputs[rel]=buf.getvalue()
+            final_changes={(x['sheet'],x['cell']):x for x in log if x['file']==rel}
+            targets=[key for key,x in final_changes.items() if x['after']['type']=='f']
+            outputs[rel],cached=write_cache(buf.getvalue(),books[rel],targets)
+            for key,value in cached.items():
+                final_changes[key]['computed_value']=value
         return {'log':log,'outputs':outputs,'hashes':hashes,'plan':plan}
     finally:
         for w in books.values(): w.close()

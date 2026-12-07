@@ -54,3 +54,6 @@ Abra http://127.0.0.1:8765/studio ou use o link Automation Studio no menu origin
 - Execução com atualização de estado, cancelamento cooperativo entre etapas; não interrompe imediatamente uma chamada Ollama ou simulação em andamento. A aplicação mantém apenas uma execução Studio em memória.
 - Limites: 40 nós, 160 conexões, 100 operações; sem ciclos. O grafo é ordenado topologicamente; dependências que precisam de ordem devem ser conectadas explicitamente. Ramos ativos são compilados antes de simular e não leem resultados intermediários para decidir condições; as operações Excel são então aplicadas sequencialmente às cópias em memória. O status por nó indica planejamento, não gravação de células. 
 - Não é substituto geral do n8n: ainda não possui webhooks, agendamento, conectores externos, execução arbitrária de código ou histórico persistente. Não hospede publicamente. As limitações XLSX do motor original continuam.
+
+### Resultado de fórmulas (0.2.1)
+Somas diretas SUM(A1:A10) com valores literais, sem dependências de fórmulas ou erros, recebem cache numérico no XLSX e aparecem na revisão. Fórmulas não suportadas continuam pendentes de recálculo no Excel; não há motor universal de cálculo. O cache é calculado sobre o estado final da cópia, e nunca substitui a fórmula. A revisão agora apresenta valor e formatação em texto legível.

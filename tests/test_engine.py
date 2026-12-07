@@ -32,6 +32,24 @@ class EngineTests(unittest.TestCase):
             self.assertEqual(w.active['B3'].value,'=SUM(B1:B2)')
             self.assertTrue(w.active['B1'].font.bold)
             w.close()
+    def test_formula_cache_numeric_and_pending(self):
+        from io import BytesIO
+        plan={'operations':[
+            {'op':'formula','file':'a.xlsx','sheet':'Dados','cell':'B1','formula':'=SUM(A1:A2)'},
+            {'op':'formula','file':'a.xlsx','sheet':'Dados','cell':'B2','formula':'=SUM(B1:B1)'},
+            {'op':'formula','file':'a.xlsx','sheet':'Dados','cell':'B3','formula':'=A1*2'}]}
+        result=engine.simulate(self.root,self.inventory,plan)
+        data=result['outputs']['a.xlsx']
+        self.assertEqual(result['log'][0]['computed_value'],30)
+        self.assertNotIn('computed_value',result['log'][1])
+        w=load_workbook(BytesIO(data),data_only=True)
+        self.assertEqual(w.active['B1'].value,30)
+        self.assertIsNone(w.active['B2'].value)
+        self.assertIsNone(w.active['B3'].value)
+        w.close()
+        w=load_workbook(BytesIO(data))
+        self.assertEqual(w.active['B1'].value,'=SUM(A1:A2)')
+        w.close()
     def test_external_formula_rejected(self):
         with self.assertRaises(ValueError):
             engine.simulate(self.root,self.inventory,{'operations':[{'op':'formula','file':'a.xlsx','sheet':'Dados','cell':'A1','formula':'=WEBSERVICE("https://example.org")'}]})
