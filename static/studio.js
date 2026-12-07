@@ -24,7 +24,7 @@ function initial(template=false){const a=make('trigger',65,260),b=make(template?
 function invalidate(){result=null;runId=null;states={};$('showReview').disabled=true;$('approve').checked=false;$('export').disabled=true;}
 function changed(){invalidate();draw();inspector();connections();}
 function reset(g){graph=g;selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
-function sync(){for(const k of ['new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running;}
+function sync(){for(const k of ['aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running;}
 async function api(action,data={},blob=false){const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':token},body:JSON.stringify({action,...data})});if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error||m}catch{}throw Error(m);}return blob?r.blob():r.json();}
 function add(type){if(running||scanning)return;if(graph.nodes.length>=40)return message('Limite de 40 nós.',true);if(['trigger','review'].includes(type)&&graph.nodes.some(n=>n.type===type))return message('Já existe este nó obrigatório.',true);const n=make(type,view[0]+view[2]/2-95,view[1]+view[3]/2-40);n.x=Math.max(-4500,Math.min(4500,n.x));n.y=Math.max(-4500,Math.min(4500,n.y));graph.nodes.push(n);selected=n.id;changed();}
 for(const [type,d] of Object.entries(defs)){const b=el('button',undefined,'tile');b.append(el('span',d[2]));const text=el('span',d[0]);text.append(el('small',d[1]));b.append(text);b.onclick=()=>add(type);$('palette').append(b);}
@@ -85,3 +85,30 @@ $('run').onclick=async()=>{if(running||scanning)return;invalidate();running=true
 $('stop').onclick=async()=>{if(!runId)return;try{await api('stop',{id:runId});message('Cancelamento solicitado.');}catch(e){message(e.message,true);}};
 $('export').onclick=async()=>{if(!result||!$('approve').checked)return;try{$('export').disabled=true;const b=await api('export',{id:runId,approved:true},true);saveBlob(b,'automation-studio.zip');message('Cópias e auditoria exportadas.');}catch(e){message(e.message,true);alert(e.message);}finally{sync();}};
 reset(initial());fetch('/api/session').then(r=>r.json()).then(d=>{token=d.token;sync();}).catch(e=>message(e.message,true));
+
+let aiProposal=null,aiBusy=false;
+function aiNote(msg,error=false){$('aiStatus').textContent=msg;$('aiStatus').classList.toggle('error',error);}
+function aiReset(){aiProposal=null;$('aiProposal').hidden=true;$('aiApply').disabled=true;}
+function aiSheets(){const f=inventory.find(x=>x.file===$('aiFile').value);options($('aiSheet'),(f?.sheets||[]).map(s=>[s.name,s.name]));}
+$('aiOpen').onclick=()=>{if(running||scanning)return;if(!inventory.length||!$('path').value.trim()){message('Inventarie a pasta antes de criar com IA.',true);return;}aiReset();$('aiConsent').checked=false;$('aiSample').checked=false;$('aiSampleFields').hidden=true;$('aiKey').value='';options($('aiFile'),inventory.filter(f=>!f.error).map(f=>[f.file,f.file]));aiSheets();aiNote('');$('aiBuilder').showModal();};
+$('aiClose').onclick=()=>{if(!aiBusy)$('aiBuilder').close();};
+$('aiBuilder').addEventListener('cancel',e=>{if(aiBusy)e.preventDefault();});
+$('aiBuilder').addEventListener('close',()=>{$('aiKey').value='';});
+$('aiProvider').onchange=()=>{const env={gemini:'GEMINI_API_KEY',groq:'GROQ_API_KEY',openai:'OPENAI_API_KEY'};$('aiEnv').textContent='Também aceita '+env[$('aiProvider').value]+' no ambiente do servidor.';$('aiModel').value='';$('aiKey').value='';$('aiConsent').checked=false;aiReset();};
+$('aiSample').onchange=()=>{$('aiSampleFields').hidden=!$('aiSample').checked;$('aiConsent').checked=false;aiReset();};
+$('aiFile').onchange=()=>{aiSheets();$('aiConsent').checked=false;aiReset();};
+for(const k of ['aiPrompt','aiModel','aiSheet','aiKey','aiConsent'])$(k).addEventListener('input',()=>aiReset());
+$('aiGenerate').onclick=async()=>{
+ if(aiBusy)return;
+ if(!$('aiConsent').checked){aiNote('Confirme a autorização de envio ao provedor.',true);return;}
+ if(!$('aiModel').value.trim()||!$('aiPrompt').value.trim()){aiNote('Informe modelo e instrução.',true);return;}
+ aiReset();aiBusy=true;$('aiGenerate').disabled=true;$('aiClose').disabled=true;
+ for(const k of ['aiProvider','aiModel','aiKey','aiPrompt','aiSample','aiFile','aiSheet','aiConsent'])$(k).disabled=true;
+ aiNote('Gerando proposta e validando com o motor Excel...');
+ try{
+  const data=await api('ai_build',{path:$('path').value.trim(),provider:$('aiProvider').value,model:$('aiModel').value.trim(),key:$('aiKey').value.trim(),prompt:$('aiPrompt').value,consent:true,sample:$('aiSample').checked,sample_file:$('aiFile').value,sample_sheet:$('aiSheet').value});
+  aiProposal=data.graph;$('aiSummary').textContent=data.operations+' operações · '+data.files+' arquivos · '+data.changes+' alterações · '+data.overwrites+' substituições de valores existentes. Revise antes de carregar.';
+  $('aiGraph').textContent=JSON.stringify(data.graph.nodes.map(n=>({etapa:n.label,tipo:n.type,config:n.config})),null,2);$('aiProposal').hidden=false;$('aiApply').disabled=false;aiNote('Proposta pronta. Nenhum original foi alterado.');
+ }catch(e){aiNote(e.message,true);}finally{aiBusy=false;$('aiKey').value='';$('aiGenerate').disabled=false;$('aiClose').disabled=false;for(const k of ['aiProvider','aiModel','aiKey','aiPrompt','aiSample','aiFile','aiSheet','aiConsent'])$(k).disabled=false;}
+};
+$('aiApply').onclick=()=>{if(!aiProposal||aiBusy)return;if(!confirm('Substituir o fluxo atual pela proposta de IA? Salve o fluxo anterior se precisar.'))return;const g=aiProposal;$('aiBuilder').close();reset(g);$('fit').click();message('Fluxo IA carregado. Confira os nós e clique em Simular fluxo.');aiReset();};

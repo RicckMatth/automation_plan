@@ -2,7 +2,7 @@
 import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
-import engine, flow
+import engine, flow, ai_builder
 
 bp=Blueprint('studio',__name__)
 lock=RLock()
@@ -42,6 +42,8 @@ def action():
     global job
     try:
         d=request.get_json(); op=d.get('action')
+        if op=='ai_build':
+            return jsonify(ai_builder.generate(d))
         if op=='scan':
             root,items=engine.scan(d['path'])
             return jsonify(files=items)
