@@ -74,3 +74,6 @@ Importe examples/fechamento-anual.json no Studio para executar receitas, despesa
 
 ### AI Workflow Builder (0.3)
 No Studio, inventarie a pasta e clique Criar com IA. Escolha Gemini, Groq ou OpenAI e informe o ID de um modelo habilitado para JSON. Chave temporária no formulário (não persistida) ou variável de ambiente GEMINI_API_KEY, GROQ_API_KEY, OPENAI_API_KEY. Autorize o envio externo; por padrão só nomes, dimensões e instrução, opcionalmente amostra limitada de uma aba. Use apenas dados fictícios ou autorizados. O sistema cria nós de operações/lotes com revisão obrigatória, valida uma simulação em memória, apresenta contagem de alterações e sobrescritas e permite carregar a proposta no canvas. A execução posterior não precisa chamar a IA novamente. Nenhuma alteração original é gravada. APIs podem ter custo, disponibilidade depende do modelo e da conta. Os testes usam respostas simuladas, não chamadas pagas. A IA não implementa novas funções do motor; conectores, consolidação em novos arquivos e fórmulas complexas seguem pendentes.
+
+### AI Workflow Builder (0.3.1)
+O normalizador aceita operações múltiplas no mesmo lote, separando-as em nós sequenciais, com filtros explícitos e validação de cada operação. Erros de formato indicam a etapa e o requisito. Campos desconhecidos ou filtros ausentes continuam bloqueados. Não há nova chamada paga automática.

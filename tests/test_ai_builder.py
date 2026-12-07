@@ -37,3 +37,35 @@ class BuilderTests(unittest.TestCase):
                 self.assertEqual(headers['Authorization'],'Bearer fake-key')
                 return {'choices':[{'message':{'content':json.dumps(self.response)}}]}
             self.assertEqual(ai_builder.call(p,'test','fake-key',{},fake),self.response)
+
+    def test_multi_operation_batch_is_split_and_ordered(self):
+        from copy import deepcopy
+        response=deepcopy(self.response)
+        cfg=response['steps'][0]['config']
+        first=cfg.pop('operation')
+        cfg['operations']=[first,{'op':'formula','cell':'B2','formula':'=B1-A1'},{'op':'format','range':'B1:B2','bold':True}]
+        result=ai_builder.generate(self.data,lambda *a:response)
+        self.assertEqual(result['operations'],3)
+        self.assertEqual([n['config']['operation']['op'] for n in result['graph']['nodes'][1:-1]],['formula','formula','format'])
+    def test_single_operation_list_accepted(self):
+        from copy import deepcopy
+        response=deepcopy(self.response)
+        cfg=response['steps'][0]['config']
+        cfg['operation']=[cfg['operation']]
+        self.assertEqual(ai_builder.generate(self.data,lambda *a:response)['operations'],1)
+    def test_missing_filter_rejected_with_step(self):
+        from copy import deepcopy
+        response=deepcopy(self.response)
+        del response['steps'][0]['config']['sheet']
+        with self.assertRaisesRegex(ValueError,'Etapa 1:.*filtros'):
+            ai_builder.build_graph(response)
+    def test_extra_or_conflicting_fields_rejected(self):
+        from copy import deepcopy
+        response=deepcopy(self.response)
+        cfg=response['steps'][0]['config']
+        cfg['operations']=[cfg['operation']]
+        with self.assertRaisesRegex(ValueError,'não ambos'):
+            ai_builder.build_graph(response)
+        del cfg['operations']; cfg['shell']='run'
+        with self.assertRaisesRegex(ValueError,'campos extras'):
+            ai_builder.build_graph(response)
