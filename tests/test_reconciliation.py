@@ -40,3 +40,5 @@ class ReconciliationTests(unittest.TestCase):
         d=discovery.discover(self.root,self.inv)
         p=next(f for f in d['files'] if f['file']=='Pagamentos.xlsx')
         self.assertEqual(p['sheets'][0]['tables'][0]['data_range'],'A5:C11')
+        c=next(f for f in d['files'] if f['file']=='Cadastro.xlsx')
+        self.assertEqual(c['sheets'][0]['tables'][0]['data_range'],'A3:B9')
