@@ -65,3 +65,6 @@ git pull --ff-only origin main
 bash start-codespaces.sh
 ```
 O script instala dependências em .venv, cria cinco planilhas fictícias sem sobrescrever as existentes e inicia o Flask. Abra o link HTTPS exibido e use a chave temporária do terminal para entrar. Em Ports, confirme que a porta 8765 é Private. A porta usa o encaminhamento autenticado do GitHub mais a autenticação da aplicação. Não torne a porta pública. A chave é regenerada ao reiniciar o servidor. Use workspace_data/demo para o teste (caminho absoluto também exibido); o inventário na nuvem fica limitado a workspace_data. Arquivos nessa pasta são ignorados pelo Git. A execução ocorre no ambiente remoto, não no PC. Não carregue dados do DETRAN sem autorização. Ollama não é instalado automaticamente; as automações manuais não exigem IA. Para parar o servidor pressione Ctrl+C e depois pare o Codespace para evitar consumo da franquia. Não é hospedagem de produção.
+
+### Login no Codespaces
+Se o proxy omitir ou reescrever Origin, o login continua funcionando com um desafio assinado, cookie HTTPS exclusivo do host e chave temporária. As operações de API exigem cookie autenticado e token secreto em cabeçalho; não há CORS. Após atualizar, reinicie o servidor e abra /login em uma nova aba HTTPS para obter um desafio novo. Copie apenas a chave mais recente. A porta deve permanecer privada.
