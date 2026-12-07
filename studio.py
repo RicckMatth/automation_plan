@@ -3,6 +3,7 @@ import secrets
 from threading import RLock, Thread, Event
 from flask import Blueprint, jsonify, request, send_file
 import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio_store, discovery
+from execution_live import Execution
 
 bp=Blueprint('studio',__name__)
 lock=RLock()
@@ -37,24 +38,33 @@ def worker(j,path,graph):
     try:
         def emit(node,status,message):
             with lock: j['nodes'][node]={'status':status,'message':message}
+        j['live'].emit('phase',label='Inventariando arquivos')
         root,inventory=engine.scan(path)
         check(j['cancel'])
         with lock: j['phase']='planejando'; j['inventory']=inventory
+        j['live'].emit('phase',label='Compilando fluxo')
         plan=flow.compile_graph(graph,inventory,emit,lambda:check(j['cancel']))
         check(j['cancel'])
         with lock: j['phase']='simulando'; j['plan']=plan
-        result=engine.simulate(root,inventory,plan)
+        j['live'].emit('phase',label='Executando operações em memória')
+        result=engine.simulate(root,inventory,plan,emit=j['live'].emit,check=lambda:check(j['cancel']))
+        check(j['cancel'])
+        with lock:j['phase']='auditando'
+        j['live'].emit('phase',label='Auditoria técnica')
         report=auditor.verify(root,result)
         result['validation']=report
         result['ai_status']='idle'
         check(j['cancel'])
+        j['live'].emit('phase',label='Simulação concluída — revisão obrigatória')
         with lock:
             j.update(status='review',phase='aguardando aprovação',result=result,root=root)
             history_record(j,'revisão',{'files':len(result['outputs']),'changes':len(result['log']),'pending':report['pending'],'passed':report['passed']})
     except Cancelled:
+        j['live'].emit('phase',label='Cancelado — nenhuma alteração aplicada')
         with lock: j.update(status='cancelled',phase='cancelado',result=None)
         history_record(j,'cancelado')
     except Exception as e:
+        j['live'].emit('phase',label='Execução interrompida')
         with lock: j.update(status='cancelled' if j['cancel'].is_set() else 'error',phase='cancelado' if j['cancel'].is_set() else 'falhou',error=str(e),result=None)
         history_record(j,j['status'])
 
@@ -94,7 +104,7 @@ def action():
                 graph=d['graph']; flow.validate(graph)
                 path=d['path']
                 if not isinstance(path,str) or not path.strip(): raise ValueError('Informe a pasta autorizada.')
-                job={'id':secrets.token_urlsafe(24),'name':str(graph.get('name','Fluxo'))[:100],'status':'running','phase':'inventariando','nodes':{},'cancel':Event(),'result':None}
+                job={'id':secrets.token_urlsafe(24),'name':str(graph.get('name','Fluxo'))[:100],'status':'running','phase':'inventariando','nodes':{},'cancel':Event(),'result':None,'live':Execution()}
                 history_record(job,'executando')
                 Thread(target=worker,args=(job,path,graph),daemon=True).start()
                 return jsonify(id=job['id'])
@@ -104,6 +114,7 @@ def action():
                 return jsonify(ok=True)
             if op=='status':
                 data={k:job[k] for k in ('id','status','phase','nodes')}
+                data['live']=job['live'].snapshot()
                 if 'error' in job: data['error']=job['error']
                 if job['status']=='review':
                     result=job['result']; data.update(changes=result['log'],files=list(result['outputs']),plan=job['plan'],catalog=live_preview.catalog(result),validation=result['validation'],ai_audit=result.get('ai_audit'),ai_status=result.get('ai_status','idle'))

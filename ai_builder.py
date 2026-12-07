@@ -1,6 +1,6 @@
 """AI workflow builder. Request-scoped credentials; no source writes."""
 import json, os, re, urllib.request, urllib.error, socket, ssl, http.client
-import flow, engine, consolidation, discovery, reconciliation
+import flow, engine, consolidation, discovery, reconciliation, copilot_diff
 
 PROVIDERS={
  'gemini':('GEMINI_API_KEY','https://generativelanguage.googleapis.com/v1beta/models/'),
@@ -153,6 +153,12 @@ def generate(data,invoke=call):
         if any(n['type'] not in ('trigger','operation','batch','review') for n in current['nodes']) or len(current['edges'])!=len(current['nodes'])-1 or any(sum(e['from']==n['id'] for e in current['edges'])>1 or sum(e['to']==n['id'] for e in current['edges'])>1 for n in current['nodes']): raise ValueError('Copilot suporta somente fluxos lineares de operações e lotes.')
         context['current_workflow']=current
         context['instruction']='Revise o fluxo atual conforme o pedido, preserve as etapas não afetadas e devolva uma proposta completa de substituição. '+prompt
+    history=data.get('copilot_history',[])
+    if not isinstance(history,list) or len(history)>5 or any(not isinstance(x,str) or len(x)>2000 for x in history):raise ValueError('Histórico do Copilot inválido.')
+    if history:
+        if data.get('current_graph') is None:raise ValueError('Histórico exige fluxo atual.')
+        context['previous_approved_instructions']=history
+        context['instruction']+=' As instruções anteriores são contexto histórico; o fluxo atual e a instrução mais recente têm prioridade.'
     if data.get('sample') is True:
         file,tab=data.get('sample_file'),data.get('sample_sheet')
         if not any(i['file']==file and any(s['name']==tab for s in i['sheets']) for i in inventory): raise ValueError('Selecione arquivo e aba da amostra.')
@@ -170,4 +176,6 @@ def generate(data,invoke=call):
         result=engine.simulate(root,inventory,plan)
     except (ValueError,KeyError,TypeError) as e:
         raise ValueError('Plano recebido, mas a simulação foi rejeitada: '+str(e)) from None
-    return {'graph':graph,'operations':len(plan['operations']),'changes':len(result['log']),'files':len(result['outputs']),'overwrites':sum(1 for c in result['log'] if c['before']['value'] is not None and c['before']['value']!=c['after']['value'])}
+    response={'graph':graph,'operations':len(plan['operations']),'changes':len(result['log']),'files':len(result['outputs']),'overwrites':sum(1 for c in result['log'] if c['before']['value'] is not None and c['before']['value']!=c['after']['value'])}
+    if data.get('current_graph') is not None:response['comparison']=copilot_diff.compare(data['current_graph'],graph)
+    return response

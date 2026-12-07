@@ -101,15 +101,26 @@ def formula_ok(f):
         raise ValueError('Referência externa ou fórmula ativa não permitida.')
     return f
 
-def simulate(root, inventory, plan):
+def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
     if not isinstance(plan,dict) or not isinstance(plan.get('operations'),list) or not 1<=len(plan['operations'])<=100:
         raise ValueError('Informe de 1 a 100 operações.')
     allowed = {i['file'] for i in inventory if 'error' not in i}
-    books, hashes, touched, log = {}, {}, set(), []
+    class ObservedLog(list):
+        def append(self,entry):
+            check()
+            super().append(entry)
+            def short(value):
+                if isinstance(value,str):return value[:250]
+                if value is None or type(value) in (int,float,bool):return value
+                return str(value)[:250]
+            emit('cell',step=entry['step'],file=entry['file'],sheet=entry['sheet'],cell=entry['cell'],op=entry['op'],node=entry.get('workflow_node'),before=short(entry['before']['value']),after=short(entry['after']['value']),formula=entry['after']['type']=='f',fill=entry['after']['fill'],bold=entry['after']['bold'],font_color=entry['after']['font_color'])
+    books, hashes, touched, log = {}, {}, set(), ObservedLog()
     created=set()
     total = 0
+    emit('plan',total=len(plan['operations']))
     def book(rel):
         nonlocal total
+        check()
         if not isinstance(rel,str) or rel not in allowed:
             raise ValueError('Arquivo não inventariado: '+str(rel))
         if rel not in books:
@@ -123,6 +134,7 @@ def simulate(root, inventory, plan):
                 raise ValueError('Arquivo mudou durante leitura.')
         return books[rel]
     def record(c, action, step, rel, s, mutate, source=None):
+        check()
         if isinstance(c,MergedCell):
             raise ValueError('Não é possível editar célula mesclada: '+c.coordinate)
         if len(log)>=MAX_CELLS:
@@ -143,9 +155,11 @@ def simulate(root, inventory, plan):
             c.data_type='s'
     try:
         for step,op in enumerate(plan['operations'],1):
+            check()
             if not isinstance(op,dict):
                 raise ValueError('Operação inválida.')
             rel, name, action = op['file'], op['sheet'], op['op']
+            emit('operation_start',step=step,file=rel,sheet=name,op=action,node=op.get('workflow_node'))
             if action in ('consolidate','reconcile'):
                 creator=consolidation if action=='consolidate' else reconciliation
                 creator.validate(op)
@@ -153,6 +167,7 @@ def simulate(root, inventory, plan):
                     raise ValueError('A consolidação exige um arquivo novo: '+rel)
                 books[rel]=creator.make(op,inventory,book,bounds,state,log,step,MAX_CELLS)
                 created.add(rel); allowed.add(rel); touched.add(rel)
+                emit('operation_done',step=step)
                 continue
             s = sheet(book(rel),name)
             def one(addr):
@@ -213,18 +228,25 @@ def simulate(root, inventory, plan):
                             c.number_format=op['number_format']
                     apply(c,format_cell)
             else: raise ValueError('Operação não suportada: '+str(action))
+            emit('operation_done',step=step)
         outputs={}
+        emit('phase',label='Calculando fórmulas e preparando XLSX')
         for rel in sorted(touched):
+            check()
             buf=BytesIO()
             books[rel].save(buf)
             final_changes={(x['sheet'],x['cell']):x for x in log if x['file']==rel}
             targets=[key for key,x in final_changes.items() if x['after']['type']=='f']
             outputs[rel],cached=write_cache(buf.getvalue(),books[rel],targets)
+            for (sheet_name,cell),value in cached.items():
+                check()
+                emit('calculated',file=rel,sheet=sheet_name,cell=cell,value=value)
             for change in log:
                 key=(change['sheet'],change['cell'])
                 if change['file']==rel and key in cached and change['after']['type']=='f' and change['after']['value']==final_changes[key]['after']['value']:
                     change['computed_value']=cached[key]
-        return {'log':log,'outputs':outputs,'hashes':hashes,'plan':plan,'created':sorted(created)}
+        check()
+        return {'log':list(log),'outputs':outputs,'hashes':hashes,'plan':plan,'created':sorted(created)}
     finally:
         for w in books.values(): w.close()
 
