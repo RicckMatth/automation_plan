@@ -1180,9 +1180,81 @@ function openBatchCell(address){
  ['ocrOpen','Ler texto de um PDF','Reconheça textos e valores sem precisar de uma planilha.','M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8'],
  ['scannerOpen','Digitalizar documentos','Recorte, melhore a imagem e crie um novo PDF.','M5 3h14v18H5zM3 12h18'],
  ['aiOpen','Descrever uma tarefa para a IA','Crie uma proposta de automação com suas próprias palavras.','M12 3l2 6 7 3-7 3-2 6-2-6-7-3 7-3z'],
+ ['discoveryOpen','Explorar organização dos dados','Descubra as abas, colunas e tabelas disponíveis.','M4 4h16v16H4zM4 10h16M10 4v16'],
  ['scheduleOpen','Programar uma automação','Escolha quando simular um fluxo já configurado.','M4 6h16v14H4zM8 3v6M16 3v6M4 10h16']
  ];
- const requireSource=new Set(['pdfOpen','joinOpen','qualityOpen','dashboardOpen','aiOpen','learningOpen']);
+ const sourceTasks={
+  pdfOpen:{title:'Transferir PDF para Excel',requirePDF:true,description:'Inclua pelo menos um PDF de origem e uma planilha XLSX de destino. Você poderá escolher os campos e células depois.'},
+  joinOpen:{title:'Cruzar duas planilhas',description:'Inclua os arquivos Excel que deseja relacionar. As duas tabelas podem estar em abas do mesmo arquivo.'},
+  qualityOpen:{title:'Corrigir dados de uma planilha',description:'Selecione o Excel que contém os textos, números ou datas que deseja corrigir.'},
+  dashboardOpen:{title:'Criar relatório com gráficos',description:'Selecione as planilhas Excel que contêm os dados que deseja apresentar.'},
+  aiOpen:{title:'Descrever uma tarefa para a IA',description:'Inclua os arquivos Excel que serão utilizados na automação. Nenhuma informação é enviada à IA nesta etapa.'},
+  learningOpen:{title:'Repetir uma automação salva',description:'Inclua as planilhas de destino e, se a automação usa documentos, também os PDFs novos. Preserve os nomes e abas exigidos pela automação salva.'},
+  discoveryOpen:{title:'Explorar organização dos dados',description:'Selecione arquivos Excel para identificar abas, cabeçalhos e intervalos de dados.'}
+ };
+ let sourcePending=null,sourceData=null,sourceBusy=false,sourceGeneration=0;
+ function sourceValid(){return !!sourcePending&&!!sourceData&&sourceData.files.some(f=>!f.error&&f.sheets?.length)&&(!sourcePending.config.requirePDF||sourceData.pdfs.length>0);}
+ function sourceSync(){
+  for(const k of ['sourceClose','sourceFilesBtn','sourceFolderBtn','sourceFiles','sourceFolder','sourceRead','sourcePath'])$(k).disabled=sourceBusy;
+  $('sourceContinue').disabled=sourceBusy||!sourceValid();
+  $('sourceFooter').textContent=sourceBusy?'Lendo arquivos…':sourceValid()?'Arquivos prontos. Continue para configurar a tarefa.':'Escolha os arquivos necessários para continuar.';
+ }
+ function sourceClear(){sourceData=null;$('sourceResult').hidden=true;$('sourceList').replaceChildren();sourceSync();}
+ function sourceRender(data,path){
+  sourceData={...data,path};$('sourceResult').hidden=false;
+  const valid=data.files.filter(f=>!f.error&&f.sheets?.length),bad=data.files.filter(f=>f.error||!f.sheets?.length);
+  $('sourceCounts').textContent=valid.length+' Excel válido(s) · '+data.pdfs.length+' PDF(s)'+(bad.length?' · '+bad.length+' Excel não utilizável(is)':'');
+  $('sourceList').replaceChildren(...[...data.files.map(f=>({file:f.file,kind:f.error?'Excel indisponível':'Excel',note:f.error||f.sheets?.map(s=>s.name).join(', ')||'Sem abas'})),...data.pdfs.map(f=>({file:f.file,kind:'PDF',note:'Documento disponível'}))].map(f=>{const row=el('div',undefined,'sourceFile');row.append(el('strong',f.file),el('small',f.kind+' · '+f.note));return row;}));
+  $('sourceStatus').textContent=!valid.length?'Nenhuma planilha Excel válida. Importe um XLSX junto dos demais documentos.':sourcePending.config.requirePDF&&!data.pdfs.length?'Falta um PDF de origem. Importe PDFs e Excel juntos ou escolha uma pasta que contenha ambos.':'Tudo pronto. Confira os arquivos abaixo e continue.';
+  sourceSync();
+ }
+ async function sourceRead(path){
+  if(!path)throw Error('Selecione arquivos ou informe o caminho de uma pasta.');
+  return api('batch_inventory',{path});
+ }
+ async function sourceLoad(files=null){
+  if(sourceBusy||!sourcePending)return;
+  let list=null;if(files){list=[...files].filter(f=>/\.(xlsx|pdf)$/i.test(f.name)&&!f.name.startsWith('~$'));if(!list.length){$('sourceStatus').textContent='Selecione arquivos XLSX ou PDF.';return;}if(!confirm('Copiar '+list.length+' arquivo(s) para uma nova pasta no servidor? Use apenas dados autorizados.'))return;}
+  sourceClear();sourceBusy=true;sourceSync();const seq=++sourceGeneration;
+  $('sourceStatus').textContent=list?'Importando arquivos…':'Lendo arquivos da pasta…';
+  try{
+   let path=$('sourcePath').value.trim();
+   if(list){const form=new FormData();for(const f of list){form.append('files',f);form.append('paths',f.webkitRelativePath||f.name);}const res=await fetch('/api/studio/upload',{method:'POST',headers:{'X-Local-Token':token},body:form});const d=await res.json();if(!res.ok)throw Error(d.error||'Falha na importação.');path=d.path;$('sourcePath').value=path;}
+   const data=await sourceRead(path);
+   if(seq!==sourceGeneration||!$('sourceWizard').open)return;
+   sourceRender(data,path);
+  }catch(e){if(seq===sourceGeneration)$('sourceStatus').textContent=e.message;}
+  finally{if(seq===sourceGeneration){sourceBusy=false;sourceSync();}}
+ }
+ function openSource(id,original){
+  if(sourceBusy||running||scanning||!token||$('sourceWizard').open)return;
+  sourcePending={id,config:sourceTasks[id],original};sourceGeneration++;
+  $('sourceTitle').textContent=sourcePending.config.title;$('sourceSubtitle').textContent='Prepare os arquivos para esta tarefa.';$('sourceRequirement').textContent=sourcePending.config.description;
+  $('sourcePath').value=$('path').value.trim();$('sourceStatus').textContent='';sourceClear();$('sourceWizard').showModal();
+  if($('sourcePath').value)sourceLoad();
+ }
+ $('sourceClose').onclick=()=>{if(!sourceBusy)$('sourceWizard').close();};
+ $('sourceWizard').addEventListener('cancel',e=>{if(sourceBusy)e.preventDefault();});
+ $('sourceWizard').addEventListener('close',()=>{sourceGeneration++;sourcePending=null;sourceData=null;sourceBusy=false;sourceSync();});
+ $('sourceRead').onclick=()=>sourceLoad();$('sourcePath').oninput=()=>{sourceClear();$('sourceStatus').textContent='Clique em Ler pasta para conferir o novo caminho.';};
+ $('sourceFilesBtn').onclick=()=>$('sourceFiles').click();$('sourceFolderBtn').onclick=()=>$('sourceFolder').click();
+ for(const id of ['sourceFiles','sourceFolder'])$(id).onchange=async()=>{await sourceLoad($(id).files);$(id).value='';};
+ $('sourceDrop').ondragover=e=>{e.preventDefault();$('sourceDrop').classList.add('dragActive');};
+ $('sourceDrop').ondragleave=()=>$('sourceDrop').classList.remove('dragActive');
+ $('sourceDrop').ondrop=e=>{e.preventDefault();$('sourceDrop').classList.remove('dragActive');sourceLoad(e.dataTransfer.files);};
+ $('sourceContinue').onclick=()=>{
+  if(sourceBusy||!sourceValid())return;
+  const {original}=sourcePending,data=sourceData;invalidate();$('path').value=data.path;inventory=data.files;
+  $('inventoryText').textContent=inventory.length+' arquivo(s) identificado(s).';
+  $('inventory').replaceChildren(...inventory.map(f=>el('div',f.file+' · '+(f.error||f.sheets.map(s=>s.name).join(', ')))));inspector();sync();
+  $('sourceWizard').close();original();
+ };
+ // Preserve the advanced shortcuts, but never strand a user at an empty editor.
+ for(const id of Object.keys(sourceTasks)){
+  const original=$(id).onclick;
+  $(id).onclick=()=>{if(running||scanning||!token)return;if(guided||!$('path').value.trim()||!inventory.some(f=>!f.error&&f.sheets?.length)||id==='pdfOpen')openSource(id,original);else original();};
+ }
+
  let guided=true;
  function showEditor(){document.body.classList.remove('guideLandingOpen');$('guideLanding').hidden=true;}
  window.guideShowEditor=showEditor;
@@ -1193,7 +1265,7 @@ function openBatchCell(address){
  $('guideEditor').onclick=()=>setMode(false);
  for(const [id,title,desc,path] of tasks){
   const button=el('button',undefined,'guideTask'),mark=el('span',undefined,'guideTaskIcon'),ico=svg('svg',{viewBox:'0 0 24 24',width:'23',height:'23',fill:'none',stroke:'currentColor','stroke-width':'1.6','stroke-linejoin':'round','stroke-linecap':'round','aria-hidden':'true'});ico.append(svg('path',{d:path}));mark.append(ico);const copy=el('span');copy.append(el('strong',title),el('small',desc));button.append(mark,copy,el('span','→','guideArrow'));
-  button.onclick=()=>{if(!token||running||scanning)return;if(requireSource.has(id)&&!inventory.some(f=>!f.error&&f.sheets?.length)){showEditor();$('sectionSource').open=true;$('path').focus();message('Primeiro escolha ou importe os arquivos em Pasta de trabalho. Clique em Ler arquivos da pasta e depois abra a ferramenta desejada.',true);return;}$(id).click();};
+  button.onclick=()=>{if(!token||running||scanning)return;$(id).click();};
   $('guideTasks').append(button);
  }
  // Split existing panels into steps without duplicating controls or changing their IDs.
@@ -1225,6 +1297,15 @@ function openBatchCell(address){
    {title:'Escolha o serviço de IA',desc:'Selecione o provedor e o modelo. A chave pode estar configurada no servidor; não precisa ser digitada novamente.',start:'.aiCols',end:'#copilotStatus',check:()=>!!$('aiModel').value.trim()},
    {title:'Explique a tarefa e autorize o envio',desc:'Descreva o resultado que deseja. Só envie dados que você tem autorização para compartilhar.',start:'#aiPrompt',end:'#aiStatus',check:()=>false,action:'aiGenerate',ready:()=>!$('aiApply').disabled},
    {title:'Confira a proposta da IA',desc:'O fluxo ainda é editável. Confira a proposta antes de carregar e simular.',start:'#aiProposal',end:'#aiProposal',check:()=>false,final:'aiApply'}],busy:()=>aiBusy},
+  {id:'learningDialog',parts:[
+   {title:'Escolha uma automação salva',desc:'Selecione Usar ao lado da tarefa que deseja repetir. Se não houver automações, execute e exporte uma tarefa primeiro.',start:'#learningList',end:'#learningList',check:()=>false,ready:()=>!!learnChoice},
+   {title:'Escolha os novos dados',desc:'Para PDF, associe cada documento ao papel aprendido e informe a linha vazia do Excel. Para Excel, confira os arquivos exigidos.',start:'#learningConfig',end:'#learningConfig',check:()=>false}],busy:()=>learnBusy},
+  {id:'discoveryDialog',parts:[
+   {title:'Encontre a planilha',desc:'Pesquise pelo nome do arquivo ou pasta. Os cabeçalhos e intervalos detectados são sugestões.',start:'#discoveryStatus',end:'#discoveryGroups',check:()=>true},
+   {title:'Explore as tabelas',desc:'Veja as abas e endereços identificados. Confirme se representam a tabela que deseja automatizar.',start:'#discoveryTree',end:'#discoveryTree',check:()=>false}]},
+  {id:'learnSaveDialog',parts:[
+   {title:'Dê um nome à automação',desc:'Use um nome que indique a tarefa, por exemplo Lançar notas fiscais.',start:'#learnName',end:'#learnName',check:()=>!!$('learnName').value.trim()},
+   {title:'Confirme o que será guardado',desc:'A automação salva guarda regras e, no caso do Excel, pode guardar valores fixos. Autorize apenas dados permitidos.',start:'.modalGuide + label + p',end:'#learnSaveStatus',check:()=>false}]},
   {id:'libraryDialog',parts:[
    {title:'Salvar ou abrir automação',desc:'Dê um nome ao projeto para guardar o fluxo ou abra uma cópia já salva.',start:'.modalGuide + p',end:'#libraryItems',check:()=>true},
    {title:'Consultar histórico',desc:'Veja as execuções anteriores registradas neste ambiente.',start:'#historyItems',end:'#historyItems',check:()=>false}]},
@@ -1254,7 +1335,7 @@ function openBatchCell(address){
   // Any remaining explanatory text stays available in the original body, but not in guided screens.
   for(const n of children)if(!picked.has(n)&&n!==guide&&n.id!==config.status)n.classList.add('guidedExtra');
   if(guide)guide.classList.add('guidedExtra');
-  if(config.id==='qualityDialog'||config.id==='joinDialog'||config.id==='dashboardDialog'){const warning=children.find(n=>n.tagName==='P'&&!n.id);if(warning){warning.classList.remove('guidedExtra');sections[sections.length-1].insertBefore(warning,sections[sections.length-1].children[1]||null);}}
+  if(config.id==='qualityDialog'||config.id==='joinDialog'||config.id==='dashboardDialog'||config.id==='learningDialog'){const warning=children.find(n=>n.tagName==='P'&&!n.id);if(warning){warning.classList.remove('guidedExtra');sections[sections.length-1].insertBefore(warning,sections[sections.length-1].children[1]||null);}}
   if(config.status){const status=$(config.status);body.append(status);status.classList.remove('guidedExtra');}
   dialog.querySelector('.dialoghead').after(top);body.before(aside);
   back.classList.add('guidedNavigation');next.classList.add('guidedNavigation');foot.append(back,note,next);dialog.append(foot);dialog.classList.add('guidedDialog');

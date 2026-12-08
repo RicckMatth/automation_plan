@@ -63,7 +63,13 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   });
   const loc=id=>page.locator('#'+id);
   await page.goto('http://127.0.0.1:'+server.address().port+'/studio');
-  await loc('guideLanding').waitFor({state:'visible'});await loc('guideEditor').click();
+  await loc('guideLanding').waitFor({state:'visible'});
+  await page.waitForFunction(()=>!document.getElementById('joinOpen').disabled);
+  await loc('guideTasks').getByRole('button',{name:/Cruzar duas planilhas/}).click();
+  await loc('sourceWizard').waitFor({state:'visible'});assert.equal(await loc('sourceContinue').isDisabled(),true);
+  await loc('sourcePath').fill('/demo');await loc('sourceRead').click();await page.waitForFunction(()=>!document.getElementById('sourceContinue').disabled);
+  await loc('sourceContinue').click();await loc('joinDialog').waitFor({state:'visible'});assert.equal(await loc('joinLeftFile').inputValue(),'a.xlsx');await loc('joinClose').click();
+  await loc('guideEditor').click();
   assert.equal(await loc('sectionLibrary').evaluate(e=>e.open),false);
   assert.equal(await loc('sectionSource').evaluate(e=>e.open),true);
   assert.equal(await loc('sectionTemplates').evaluate(e=>e.open),false);
@@ -120,7 +126,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('learningBindings').locator('input').fill('3');await loc('learningPreview').click();await page.waitForFunction(()=>!document.getElementById('learningApply').disabled);
   await loc('learningApply').click();assert.equal(await loc('title').inputValue(),'Nota aprendida');
   await loc('sectionTemplates').locator('summary').click();
-  await loc('pdfOpen').click();
+  await loc('pdfOpen').click();await loc('sourceWizard').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('sourceContinue').disabled);await loc('sourceContinue').click();
   await page.waitForFunction(()=>document.getElementById('pdfFile').value==='nota.pdf');
   await loc('pdfAnalyze').click();await loc('pdfFields').getByRole('button',{name:'Mapear',exact:true}).click();
   assert.equal(await loc('pdfStepFields').getAttribute('aria-current'),'step');
