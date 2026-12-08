@@ -80,3 +80,14 @@ class OCRTests(unittest.TestCase):
         self.assertEqual(doc['engine'],'text')
         self.assertTrue(any(a['value']=='R$ 1.234,56' for a in doc['amounts']))
         self.assertTrue(all(l['confidence'] is None for p in doc['pages'] for l in p['lines']))
+
+    def test_two_column_invoice_headers(self):
+        doc={'pages':[{'page':1,'method':'pdf-text-layer','lines':[
+            {'line':1,'text':'VENCIMENTO                 TOTAL A PAGAR','confidence':None},
+            {'line':2,'text':'10/12/2026                 R$ 987,65','confidence':None},
+            {'line':3,'text':'Outros dados','confidence':None}
+        ]}]}
+        document_ocr.analyze_fields(doc)
+        values={f['field']:f['value'] for f in doc['fields']}
+        self.assertEqual(values,{'vencimento':'10/12/2026','valor_a_pagar':'R$ 987,65'})
+        self.assertTrue(all('conferir' in f['association'] for f in doc['fields']))

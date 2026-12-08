@@ -27,3 +27,19 @@ for engine in ('tesseract','ocrs','auto'):
     else:
         assert any('123' in l['text'] or '045' in l['text'] for p in doc['pages'] for l in p['lines']), 'OCRS não reconheceu identificador fictício'
     print(engine+': '+str(doc['summary']['words'])+' palavras; pipeline '+doc['method'])
+
+# Multi-column digital invoice: original text layer and labels on separate rows.
+digital=BytesIO()
+c=canvas.Canvas(digital)
+c.drawString(40,790,'Fatura ficticia de energia - demonstracao de layout')
+c.drawString(40,740,'VENCIMENTO')
+c.drawString(300,740,'TOTAL A PAGAR')
+c.drawString(40,725,'10/12/2026')
+c.drawString(300,725,'R$ 987,65')
+c.drawString(40,680,'Valor pago: R$ 100,00')
+c.save()
+doc=document_ocr.analyze(digital.getvalue(),'fatura-ficticia.pdf','auto')
+assert doc['engine']=='text'
+assert any(a['value']=='R$ 987,65' for a in doc['amounts'])
+assert any(f['field']=='valor_pago' and f['value']=='R$ 100,00' for f in doc['fields'])
+print('Fatura digital: '+str(doc['summary']['fields'])+' campos candidatos, '+str(doc['summary']['amounts'])+' valores candidatos')

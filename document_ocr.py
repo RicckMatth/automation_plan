@@ -113,14 +113,19 @@ def parse_words(data,page_count):
         lines=[]
         for n,row in enumerate(sorted(rows,key=lambda r:r['y']),1):
             ws=sorted(row['words'],key=lambda w:w['box'][0])
-            pieces=[];previous=None
+            pieces=[];previous=None;segments=[]
             for w in ws:
                 if previous:
-                    gap=w['box'][0]-(previous['box'][0]+previous['box'][2]);pieces.append('   ' if gap>max(8,min(w['box'][3],previous['box'][3])*1.5) else ' ')
+                    gap=w['box'][0]-(previous['box'][0]+previous['box'][2]);split=gap>max(8,min(w['box'][3],previous['box'][3])*1.5)
+                    pieces.append('   ' if split else ' ')
+                else:split=True
+                if split:segments.append({'text':w['text'],'x':w['box'][0],'right':w['box'][0]+w['box'][2]})
+                else:
+                    segments[-1]['text']+=' '+w['text'];segments[-1]['right']=max(segments[-1]['right'],w['box'][0]+w['box'][2])
                 pieces.append(w['text']);previous=w
             text=''.join(pieces)
             confidence=min(w['confidence'] for w in ws) if all(w['confidence'] is not None for w in ws) else None
-            lines.append({'line':n,'text':text,'confidence':confidence,'words':ws})
+            lines.append({'line':n,'text':text,'confidence':confidence,'words':ws,'segments':segments,'y':row['y'],'height':row['h']})
         out.append({'page':p['page'],'method':'pdfcraft-ocr','lines':lines,'skipped':str(p.get('skipped',''))[:200],'word_count':len(words),'discarded_words':discarded,'unlocated_words':unlocated,'invalid_confidences':unknown})
     if sorted(p['page'] for p in out)!=list(range(1,page_count+1)):raise ValueError('Numeração OCR inválida.')
     return sorted(out,key=lambda p:p['page'])
@@ -194,7 +199,7 @@ def digital_pages(raw):
         total+=len(text)
         if total>pdf_transfer.MAX_TEXT:return None
         if len(re.findall(r'\w+',text))<8 or '\ufffd' in text:return None
-        lines=[{'line':i,'text':line.strip(),'confidence':None,'words':[]} for i,line in enumerate(text.splitlines(),1) if line.strip()]
+        lines=[{'line':i,'text':line.rstrip(),'confidence':None,'words':[],'segments':[{'text':m.group().strip(),'x':m.start(),'right':m.end()} for m in re.finditer(r'\S(?:.*?\S)?(?=[ \t]{2,}|$)',line.rstrip())]} for i,line in enumerate(text.splitlines(),1) if line.strip()]
         pages.append({'page':n,'method':'pdf-text-layer','lines':lines,'word_count':len(re.findall(r'\S+',text)),'discarded_words':0,'unlocated_words':[],'invalid_confidences':0})
     return pages
 
@@ -228,11 +233,14 @@ def analyze_fields(doc):
             matches=list(DATE.finditer(tail))
             return matches[0].group() if len(matches)==1 else None
         return tail if tail and not any(True for _ in match_label(tail)) else None
+    def segments_of(line):
+        return line.get('segments') or [{'text':m.group().strip(),'x':m.start(),'right':m.end()} for m in re.finditer(r'\S(?:.*?\S)?(?=[ \t]{2,}|$)',line['text'].rstrip())]
     for p in doc['pages']:
         lines=p['lines']
         for i,l in enumerate(lines):
             # Do not join monetary tokens across detected column gaps.
-            segments=[s.strip() for s in re.split(r'[ \t]{2,}',l['text']) if s.strip()]
+            positioned=segments_of(l)
+            segments=[s['text'] for s in positioned]
             for segment in segments:
                 for m in MONEY.finditer(segment):
                     value=m.group().strip()
@@ -255,11 +263,22 @@ def analyze_fields(doc):
                     value=extract_value(key,candidate)
                     if value and re.fullmatch(MONEY if key in money_fields else DATE,candidate):
                         add_field(key,value,p,l,l['text'],'coluna adjacente — conferir')
-                # A lone label immediately above a lone amount/date is a candidate, not a verified mapping.
-                elif len(segments)==1 and i+1<len(lines) and key in money_fields|date_fields:
-                    nxt=lines[i+1];candidate=nxt['text'].strip()
-                    if nxt['line']==l['line']+1 and re.fullmatch(MONEY if key in money_fields else DATE,candidate):
-                        add_field(key,candidate,p,nxt,l['text']+'\n'+nxt['text'],'linha seguinte — conferir')
+                # Header above a value: only a unique typed candidate in the same column,
+                # with bounded vertical distance. Never infer from a distant unrelated row.
+                if i+1<len(lines) and key in money_fields|date_fields:
+                    nxt=lines[i+1]
+                    close=nxt['line']==l['line']+1
+                    if 'y' in l and 'y' in nxt:close=close and 0<nxt['y']-l['y']<=max(24,l['height']*3)
+                    if not close:continue
+                    anchor=positioned[j];following=segments_of(nxt)
+                    pattern=MONEY if key in money_fields else DATE
+                    tolerance=8 if 'y' in l else 3
+                    aligned=[s for s in following if re.fullmatch(pattern,s['text']) and anchor['x']-tolerance<=s['x']<=anchor['right']+tolerance and (j+1==len(positioned) or s['x']<positioned[j+1]['x']-tolerance)]
+                    # Do not claim the same value belongs to two neighboring headers.
+                    if len(aligned)==1:
+                        candidate=aligned[0]
+                        overlaps=sum(other['x']-tolerance<=candidate['x']<=other['right']+tolerance for other in positioned)
+                        if overlaps==1:add_field(key,candidate['text'],p,nxt,l['text']+'\n'+nxt['text'],'abaixo do cabeçalho — conferir')
     doc['fields']=fields;doc['amounts']=amounts
     return doc
 

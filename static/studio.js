@@ -673,7 +673,7 @@ function ocrConfidence(v){return v===null||v===undefined?'Desconhecida':v.toLoca
 function ocrRenderText(){
  const p=ocrDoc?.pages.find(p=>String(p.page)===$('ocrPage').value);const box=$('ocrText');box.replaceChildren();if(!p)return;
  if(!p.lines.length)box.append(el('p','Nenhum texto reconhecido nesta página. '+(p.skipped||'')));
- for(const l of p.lines){const row=el('div',undefined,'ocrLine');row.append(el('small',String(l.line)));const content=el('div');if(!l.words.length)content.append(el('span',l.text));for(const w of l.words){const span=el('span',w.text+' ');span.title=ocrConfidence(w.confidence)+' · '+w.source;span.className=w.confidence==null?'ocrUnknown':w.confidence<70?'ocrLow':w.confidence<90?'ocrMedium':'ocrHigh';content.append(span);}row.append(content,el('small',ocrConfidence(l.confidence)));box.append(row);}if(p.unlocated_words?.length){box.append(el('h3','Texto sem posição válida — conferir separadamente'),el('p',p.unlocated_words.join(' ')));}
+ for(const l of p.lines){const row=el('div',undefined,'ocrLine');row.append(el('small',String(l.line)));const content=el('div');if(!l.words.length){const span=el('span',l.text);span.style.whiteSpace='pre-wrap';content.append(span);}for(const w of l.words){const span=el('span',w.text+' ');span.title=ocrConfidence(w.confidence)+' · '+w.source;span.className=w.confidence==null?'ocrUnknown':w.confidence<70?'ocrLow':w.confidence<90?'ocrMedium':'ocrHigh';content.append(span);}row.append(content,el('small',ocrConfidence(l.confidence)));box.append(row);}if(p.unlocated_words?.length){box.append(el('h3','Texto sem posição válida — conferir separadamente'),el('p',p.unlocated_words.join(' ')));}
 }
 function ocrTab(text){$('ocrFieldsPanel').hidden=text;$('ocrTextPanel').hidden=!text;$('ocrTabFields').classList.toggle('primary',!text);$('ocrTabText').classList.toggle('primary',text);}
 $('ocrTabFields').onclick=()=>ocrTab(false);$('ocrTabText').onclick=()=>ocrTab(true);$('ocrPage').onchange=ocrRenderText;
@@ -682,7 +682,7 @@ function ocrRender(d){
  const fields=$('ocrFields');fields.replaceChildren();for(const f of d.fields){const box=el('div',undefined,'pdfField');box.append(el('strong',f.field.replaceAll('_',' ')),el('p',f.value),el('small','P. '+f.page+' · linha '+f.line+' · confiança '+ocrConfidence(f.confidence)),el('p',f.evidence),el('small',f.association||''));fields.append(box);}
  if(!d.fields.length)fields.append(el('p','Nenhum rótulo conhecido identificado. Consulte os valores possíveis e o texto integral.'));
  const t=el('table'),head=el('tr');for(const v of ['Valor literal','Página / linha','Confiança','Evidência'])head.append(el('th',v));t.append(head);
- for(const a of d.amounts){const tr=el('tr');for(const v of [a.value,a.page+' / '+a.line,ocrConfidence(a.confidence),a.evidence])tr.append(el('td',v));t.append(tr);}
+ for(const a of d.amounts){const tr=el('tr');for(const v of [a.value,a.page+' / '+a.line,ocrConfidence(a.confidence),a.evidence+(a.spacing_review?' · espaçamento OCR: conferir':'')])tr.append(el('td',v));t.append(tr);}
  $('ocrAmounts').replaceChildren(t);if(!d.amounts.length)$('ocrAmounts').append(el('p','Nenhum valor no formato monetário brasileiro identificado.'));
  options($('ocrPage'),d.pages.map(p=>[String(p.page),'Página '+p.page]));ocrRenderText();ocrTab(false);$('ocrResults').hidden=false;
 }
