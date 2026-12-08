@@ -25,6 +25,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await page.route('**/api/studio',async route=>{
    const d=route.request().postDataJSON();
    if(d.action==='scan')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]},{file:'b.xlsx',sheets:[{name:'Pagamentos',rows:3,columns:2}]}]}});
+   if(d.action==='ocr_status')return route.fulfill({json:{installed:true,ready:true,detail:'Motores disponíveis',engine_status:{studio_engines:[{id:'ocrs',available:true},{id:'tesseract',available:true}]}}});
    if(d.action==='pdf_list')return route.fulfill({json:{files:[{file:'nota.pdf',bytes:100}]}});
    if(d.action==='pdf_analyze')return route.fulfill({json:{file:'nota.pdf',sha256:'a'.repeat(64),pages:[{page:1,method:'pypdf',lines:[{line:1,text:'Numero da nota: 000123'}]}],fields:[{field:'nota',page:1,line:1,value:'000123',evidence:'Numero da nota: 000123',method:'pypdf'}]}});
    if(d.action==='discover')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{sheet:'Dados',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Código'},{column:'B',label:'Período'}]}]}]},{file:'b.xlsx',sheets:[{sheet:'Pagamentos',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Período'},{column:'B',label:'Código'}]}]}]}]}});
@@ -70,7 +71,22 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   assert.equal(await loc('sectionPDF').evaluate(e=>e.open),false);
   await loc('sectionPDF').locator('summary').click();
   await loc('scannerOpen').click();assert.equal(await loc('scannerDialog').isVisible(),true);
-  assert.equal(await loc('scannerExport').isDisabled(),true);await loc('scannerClose').click();
+  assert.equal(await loc('scannerExport').isDisabled(),true);
+  const imageBuffer=Buffer.from((await page.evaluate(()=>{const c=document.createElement('canvas');c.width=100;c.height=120;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,100,120);return c.toDataURL('image/png').split(',')[1];})), 'base64');
+  await page.route('**/api/studio/scanner',async route=>{
+   const body=route.request().postDataBuffer().toString('latin1');
+   if(body.includes('name="pages"'))return route.fulfill({contentType:'application/pdf',body:Buffer.from('%PDF-1.4\n% mock')});
+   if(body.includes('name="settings"'))return route.fulfill({contentType:'image/png',body:imageBuffer,headers:{'X-Scan-Meta':JSON.stringify({points:[],angle:0,warnings:[],width:100,height:120})}});
+   return route.fulfill({contentType:'image/png',body:imageBuffer,headers:{'X-Page-Count':'1'}});
+  });
+  await loc('scannerFile').setInputFiles({name:'teste.png',mimeType:'image/png',buffer:imageBuffer});
+  await loc('scannerLoad').click();await loc('scannerEditor').waitFor({state:'visible'});
+  await loc('scannerCrop').selectOption('manual');assert.equal(await loc('scannerTreat').isDisabled(),true);
+  await loc('scannerCrop').selectOption('none');await loc('scannerTreat').click();await page.waitForFunction(()=>!document.getElementById('scannerAdd').disabled);
+  await loc('scannerAdd').click();assert.match(await loc('scannerPages').innerText(),/teste.png/);
+  const download=page.waitForEvent('download');await loc('scannerExport').click();assert.equal((await download).suggestedFilename(),'documento-digitalizado.pdf');
+  await loc('scannerOCR').click();await loc('ocrDialog').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('ocrStart').disabled);
+  assert.match(await loc('ocrFile').inputValue(),/digitalizacao.pdf/);await loc('ocrClose').click();
   await loc('searchableOpen').click();assert.equal(await loc('scannerSearchable').isChecked(),true);await loc('scannerClose').click();
   await loc('pdfOpen').click();
   await page.waitForFunction(()=>document.getElementById('pdfFile').value==='nota.pdf');

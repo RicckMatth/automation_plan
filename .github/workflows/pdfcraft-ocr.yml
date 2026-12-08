@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'document_ocr.py'
+      - 'document_scanner.py'
+      - 'requirements.txt'
       - 'scripts/install-pdfcraft.sh'
       - 'scripts/smoke-pdfcraft.py'
       - '.github/workflows/pdfcraft-ocr.yml'

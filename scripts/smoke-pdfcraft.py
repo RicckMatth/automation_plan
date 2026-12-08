@@ -43,3 +43,16 @@ assert doc['engine']=='text'
 assert any(a['value']=='R$ 987,65' for a in doc['amounts'])
 assert any(f['field']=='valor_pago' and f['value']=='R$ 100,00' for f in doc['fields'])
 print('Fatura digital: '+str(doc['summary']['fields'])+' campos candidatos, '+str(doc['summary']['amounts'])+' valores candidatos')
+
+# Exercise the real PDFCraft rasterizer, scanner enhancement and searchable export.
+import document_scanner
+from pypdf import PdfReader
+src,count=document_scanner.source(buf.getvalue(),1)
+assert count==1
+out,meta=document_scanner.treat(src,{'crop':'none','points':[],'rotate':0,'deskew':False,'denoise':False,'mode':'gray','contrast':0,'sharpness':0})
+assert meta['width']>100 and meta['height']>100
+searchable=document_scanner.export_pdf([out],True)
+reader=PdfReader(BytesIO(searchable))
+assert len(reader.pages)==1
+assert '1.234,56' in (reader.pages[0].extract_text() or '').replace(' ','')
+print('Scanner PDFCraft: renderização, tratamento e PDF pesquisável verificados.')

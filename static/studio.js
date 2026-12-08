@@ -754,7 +754,7 @@ $('scannerClear').onclick=()=>{if(!scanBusy&&confirm('Remover todas as páginas 
 function scanDownload(blob,name){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $('scannerPNG').onclick=()=>{if(scanTreated)scanDownload(scanTreated,'pagina-digitalizada.png');};
 async function scanExport(toOCR){
- if(scanBusy||!scanQueue.length)return;scanBusy=true;scanSync();scanStatus('Gerando PDF…');
+ if(scanBusy||!scanQueue.length||(toOCR&&ocrBusy))return;scanBusy=true;scanSync();scanStatus('Gerando PDF…');
  try{const res=await scanRequest('export',b=>{scanQueue.forEach((p,i)=>b.append('pages',p.blob,'pagina-'+(i+1)+'.png'));b.append('searchable',String(!toOCR&&$('scannerSearchable').checked));});const blob=await res.blob();
   if(toOCR){if(blob.size>20*1024*1024)throw Error('PDF acima do limite de 20 MB do OCR. Exporte menos páginas.');const transfer=new DataTransfer();transfer.items.add(new File([blob],'digitalizacao.pdf',{type:'application/pdf'}));$('ocrFile').files=transfer.files;$('ocrFile').dispatchEvent(new Event('change'));$('ocrEngine').value='auto';$('scannerDialog').close();$('ocrDialog').showModal();await ocrCheck();}
   else{scanDownload(blob,$('scannerSearchable').checked?'documento-pesquisavel.pdf':'documento-digitalizado.pdf');scanStatus('PDF gerado. Revise antes de utilizar.');}}
