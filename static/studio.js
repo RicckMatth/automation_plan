@@ -549,22 +549,54 @@ $('dashboardApply').onclick=()=>{if(dashboardBusy||!dashboardProposal||dashboard
 
 $('dashboardTemplate').onclick=()=>{if(confirm('Carregar dashboard financeiro? Use a pasta demo_join.')){reset({"version":1,"name":"Dashboard financeiro por período","nodes":[{"id":"start","type":"trigger","label":"Início","x":60,"y":260,"config":{}},{"id":"dashboard","type":"operation","label":"Gerar indicadores","x":350,"y":260,"config":{"operations":[{"op":"dashboard","file":"Dashboard_Financeiro.xlsx","sheet":"Visao Geral","group":"month","chart":"bar","difference":true,"series":[{"label":"Previsto","file":"Receitas.xlsx","sheet":"Receitas","range":"A2:D7","group_column":"B","value_column":"D"},{"label":"Pago","file":"Pagamentos.xlsx","sheet":"Pagamentos","range":"A5:D10","group_column":"A","value_column":"D"}]}]}},{"id":"review","type":"review","label":"Revisão","x":640,"y":260,"config":{}}],"edges":[{"from":"start","to":"dashboard","port":"out"},{"from":"dashboard","to":"review","port":"out"}]});$('fit').click();}};
 
-let pdfDoc=null,pdfBusy=false,pdfPath='',pdfMaps=[];
-function pdfStatus(t,bad=false){$('pdfStatus').textContent=t;$('pdfStatus').classList.toggle('error',bad);}
+let pdfDoc=null,pdfBusy=false,pdfPath='',pdfMaps=[],pdfStage=1,pdfRecognized=[];
+function pdfStatus(t,bad=false){$('pdfAIStatus').textContent=pdfStage===2?t:'';$('pdfStatus').textContent=t;$('pdfStatus').classList.toggle('error',bad);$('pdfProgressHint').textContent=t;if(bad&&pdfStage===2)$('pdfAIStatus').textContent=t;}
+function pdfCellValid(v){
+ const m=/^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(v);
+ if(!m)return false;
+ return [...m[1]].reduce((n,x)=>n*26+x.charCodeAt(0)-64,0)<=16384&&Number(m[2])<=1048576;
+}
+function pdfMapValid(m){return !!(inventory.some(f=>!f.error&&f.file===m.file&&f.sheets?.some(s=>s.name===m.sheet))&&pdfCellValid(m.cell)&&['text','money','date'].includes(m.selection.type));}
+function pdfProgress(){
+ const ready=pdfMaps.filter(pdfMapValid).length,dupes=new Set(pdfMaps.map(m=>JSON.stringify([m.file,m.sheet,m.cell]))).size!==pdfMaps.length,tooMany=new Set(pdfMaps.filter(m=>m.file).map(m=>m.file)).size>2;
+ $('pdfDocStat').textContent=pdfDoc?'Reconhecido':'Aguardando';
+ $('pdfFieldStat').textContent=String(pdfRecognized.length);$('pdfReadyStat').textContent=ready+'/'+pdfMaps.length;
+ $('pdfProgressText').textContent=pdfMaps.length?ready+' de '+pdfMaps.length+' destinos prontos':'Nenhum campo selecionado';
+ $('pdfProgressHint').textContent=tooMany?'Use até dois arquivos Excel.':dupes&&ready===pdfMaps.length?'Há células de destino repetidas.':pdfStage===1?'Reconheça um documento ou volte aos destinos já selecionados.':pdfStage===2?'Clique em Mapear nos campos desejados.':ready!==pdfMaps.length?'Complete os campos pendentes.':'O fluxo será simulado antes de exportar.';
+ $('pdfMapStatus').textContent=tooMany?'Limite de dois arquivos Excel.':dupes&&ready===pdfMaps.length?'Cada célula de destino deve ser única.':ready+' de '+pdfMaps.length+' destinos configurados.';
+ $('pdfApply').disabled=pdfBusy||pdfStage!==3||!pdfMaps.length||ready!==pdfMaps.length||dupes||tooMany||pdfPath!==$('path').value.trim();
+ $('pdfClearMappings').disabled=pdfBusy||!pdfMaps.length;
+ $('pdfNext').hidden=pdfStage!==2;$('pdfNext').disabled=pdfBusy||!pdfMaps.length;
+ $('pdfApply').hidden=pdfStage!==3;$('pdfBack').hidden=pdfStage===1;$('pdfBack').disabled=pdfBusy;
+ for(const [i,k] of ['pdfStepDocument','pdfStepFields','pdfStepMapping'].entries()){
+  const n=$(k);n.disabled=pdfBusy||(i===1&&!pdfDoc)||(i===2&&!pdfMaps.length);
+  if(i+1===pdfStage)n.setAttribute('aria-current','step');else n.removeAttribute('aria-current');
+ }
+ [...$('pdfMappings').querySelectorAll('.pdfMap')].forEach((card,i)=>{
+  const valid=pdfMapValid(pdfMaps[i]);card.classList.toggle('pdfPending',!valid);
+  card.querySelector('.pdfMapState').textContent=valid?'Destino configurado':'Complete arquivo, aba e célula';
+ });
+}
+function pdfStageTo(stage){
+ if(stage===2&&!pdfDoc||stage===3&&!pdfMaps.length)stage=1;
+ pdfStage=stage;
+ for(const [i,k] of ['pdfDocumentPanel','pdfFieldsPanel','pdfMappingPanel'].entries())$(k).hidden=i+1!==stage;
+ $('pdfDialog').querySelector('.pdfWizardBody').scrollTop=0;pdfProgress();
+}
 function pdfSync(){
  for(const k of ['pdfFile','pdfBackend','pdfAnalyze','pdfAI','pdfModel','pdfPrompt','pdfConsent'])$(k).disabled=pdfBusy;
  $('pdfAI').disabled=pdfBusy||!pdfDoc;
- $('pdfApply').disabled=pdfBusy||!pdfMaps.length;
+ pdfProgress();
  for(const b of $('pdfDialog').querySelectorAll('#pdfText button,#pdfFields button,#pdfMappings button,#pdfMappings input,#pdfMappings select'))b.disabled=pdfBusy;
 }
-function pdfClearDoc(){pdfDoc=null;$('pdfConsent').checked=false;$('pdfText').replaceChildren();$('pdfFields').replaceChildren();pdfSync();}
+function pdfClearDoc(){$('pdfAIStatus').textContent='';pdfDoc=null;pdfRecognized=[];pdfStageTo(1);$('pdfConsent').checked=false;$('pdfText').replaceChildren();$('pdfFields').replaceChildren();pdfSync();}
 function pdfRenderMaps(){
  const box=$('pdfMappings');box.replaceChildren();
  for(const [i,m] of pdfMaps.entries()){
   const section=el('section',undefined,'pdfMap'),head=el('div',undefined,'dashboardSourceHead');
   const del=el('button','Remover');del.onclick=()=>{pdfMaps.splice(i,1);pdfRenderMaps();};
-  head.append(el('strong',m.field+' · '+m.pdf+' / p. '+m.selection.page),del);section.append(head,el('p',m.selection.value));
-  const field=(label,kind,opts,value,fn)=>{const wrap=el('label',label),input=el(kind);if(opts)options(input,opts,value);else input.value=value||'';input.onchange=()=>fn(input.value);wrap.append(input);section.append(wrap);return input;};
+  head.append(el('strong',m.field.replaceAll('_',' ')),del);section.append(head,el('p',m.selection.value,'pdfValue'),el('small',m.pdf+' · página '+m.selection.page+' · linha '+m.selection.line),el('p','','pdfMapState'));const controls=el('div',undefined,'pdfMapControls');section.append(controls);
+  const field=(label,kind,opts,value,fn)=>{const wrap=el('label',label),input=el(kind);if(opts)options(input,opts,value);else input.value=value||'';input.dataset.help=({'Arquivo de destino':'Planilha Excel que receberá o valor.','Aba':'Página da planilha onde o campo será preenchido.','Célula de destino':'Endereço exato, por exemplo A2 (coluna A, linha 2). Precisa estar vazio.','Tipo do dado':'Texto preserva zeros à esquerda; moeda e data são convertidas para tipos reais do Excel.'})[label];input.oninput=()=>{fn(input.value);pdfProgress();};wrap.append(input);controls.append(wrap);return input;};
   const files=inventory.filter(f=>!f.error&&f.sheets?.length);
   field('Arquivo de destino','select',[['','Selecione'],...files.map(f=>[f.file,f.file])],m.file,v=>{m.file=v;m.sheet='';pdfRenderMaps();});
   field('Aba','select',[['','Selecione'],...(files.find(f=>f.file===m.file)?.sheets||[]).map(s=>[s.name,s.name])],m.sheet,v=>m.sheet=v);
@@ -576,13 +608,14 @@ function pdfRenderMaps(){
 }
 function pdfAdd(f){
  if(pdfBusy||!pdfDoc||pdfMaps.length>=100)return;
- pdfMaps.push({field:f.field||'Linha selecionada',pdf:pdfDoc.file,sha256:pdfDoc.sha256,backend:$('pdfBackend').value,file:'',sheet:'',cell:'',selection:{page:f.page,line:f.line,value:f.value,type:['valor_total','valor_pago'].includes(f.field)?'money':['data_emissao','data_pagamento'].includes(f.field)?'date':'text'}});
- pdfRenderMaps();$('pdfMapStatus').textContent=pdfMaps.length+' campo(s) no mapeamento.';
+ const previous=pdfMaps.at(-1);
+ pdfMaps.push({field:f.field||'Linha selecionada',pdf:pdfDoc.file,sha256:pdfDoc.sha256,backend:$('pdfBackend').value,file:previous?.file||'',sheet:previous?.sheet||'',cell:'',selection:{page:f.page,line:f.line,value:f.value,type:['valor_total','valor_pago','valor_a_pagar'].includes(f.field)?'money':['data_emissao','data_pagamento','vencimento'].includes(f.field)?'date':'text'}});
+ pdfRenderMaps();
 }
 function pdfRenderFields(fields,append=false){
- const box=$('pdfFields');if(!append)box.replaceChildren();
+ const box=$('pdfFields');if(!append){box.replaceChildren();pdfRecognized=[];}pdfRecognized.push(...fields);
  if(!fields.length)box.append(el('p','Nenhum campo explícito encontrado. Selecione uma linha ou use o Gemini.'));
- for(const f of fields){const card=el('div',undefined,'pdfField'),b=el('button','Mapear');b.onclick=()=>pdfAdd(f);card.append(el('strong',f.field.replaceAll('_',' ')),el('p',f.value),el('small','Página '+f.page+' · linha '+f.line+' · '+f.method),el('p',f.evidence),b);box.append(card);}
+ for(const f of fields){const card=el('div',undefined,'pdfField'),b=el('button','Mapear');b.onclick=()=>{const old=pdfMaps.length;pdfAdd(f);if(pdfMaps.length>old){b.textContent='Mapear novamente';card.classList.add('pdfSelected');}};card.append(el('strong',f.field.replaceAll('_',' ')),el('p',f.value,'pdfValue'),el('small','Página '+f.page+' · linha '+f.line+' · '+f.method),el('p',f.evidence),b);box.append(card);}
 }
 $('pdfOpen').onclick=async()=>{
  if(running||scanning||pdfBusy)return;
@@ -593,13 +626,19 @@ $('pdfOpen').onclick=async()=>{
  catch(e){pdfStatus(e.message,true);}finally{pdfBusy=false;pdfSync();}
 };
 $('pdfClose').onclick=()=>$('pdfDialog').close();
+$('pdfStepDocument').onclick=()=>pdfStageTo(1);
+$('pdfStepFields').onclick=()=>pdfStageTo(2);
+$('pdfStepMapping').onclick=()=>pdfStageTo(3);
+$('pdfBack').onclick=()=>pdfStageTo(pdfStage===3&&pdfDoc?2:1);
+$('pdfNext').onclick=()=>{pdfStageTo(3);$('pdfMappings').querySelector('select')?.focus();};
+$('pdfClearMappings').onclick=()=>{if(pdfBusy||!confirm('Remover todos os campos selecionados?'))return;pdfMaps=[];pdfRenderMaps();pdfStageTo(pdfDoc?2:1);$('pdfFields').querySelectorAll('.pdfSelected').forEach(card=>{card.classList.remove('pdfSelected');const b=card.querySelector('button');if(b)b.textContent='Mapear';});};
 for(const k of ['pdfFile','pdfBackend'])$(k).addEventListener('change',pdfClearDoc);
 $('pdfAnalyze').onclick=async()=>{
  if(pdfBusy||!$('pdfFile').value)return;pdfClearDoc();pdfBusy=true;pdfSync();pdfStatus('Extraindo texto…');
  try{const d=await api('pdf_analyze',{path:pdfPath,file:$('pdfFile').value,backend:$('pdfBackend').value});if(!$('pdfDialog').open)return;pdfDoc=d;
   const box=$('pdfText');
   for(const p of d.pages){box.append(el('h3','Página '+p.page+' · '+p.method));for(const l of p.lines){const row=el('div',undefined,'pdfLine'),b=el('button','+');b.title='Mapear trecho desta linha';b.onclick=()=>{const v=prompt('Selecione o trecho literal que deseja copiar:',l.text);if(v&&l.text.includes(v))pdfAdd({page:p.page,line:l.line,value:v,field:'Trecho',method:p.method});};row.append(el('small',String(l.line)),el('span',l.text),b);box.append(row);}}
-  pdfRenderFields(d.fields);pdfStatus(d.fields.length+' campo(s) explícito(s). '+(d.pages.some(p=>p.method==='ocr_required')?'Há páginas sem camada textual: instale OCR.':'Confira antes de mapear.'));
+  pdfRenderFields(d.fields);pdfStageTo(2);pdfStatus(d.fields.length+' campo(s) explícito(s). '+(d.pages.some(p=>p.method==='ocr_required')?'Há páginas sem camada textual: instale OCR.':'Confira antes de mapear.'));
  }catch(e){pdfStatus(e.message,true);}finally{pdfBusy=false;pdfSync();}
 };
 $('pdfAI').onclick=async()=>{
@@ -609,9 +648,9 @@ $('pdfAI').onclick=async()=>{
  catch(e){pdfStatus(e.message,true);}finally{$('pdfConsent').checked=false;pdfBusy=false;pdfSync();}
 };
 $('pdfApply').onclick=()=>{
- if(pdfBusy||!pdfMaps.length||pdfPath!==$('path').value.trim())return;
+ if($('pdfApply').disabled||pdfBusy||!pdfMaps.length||pdfPath!==$('path').value.trim())return;
  const ops=pdfMaps.map(({field,...m})=>({op:'pdf_transfer',...m})),dest=ops.map(m=>m.file+'|'+m.sheet+'|'+m.cell);
- if(ops.some(m=>!m.file||!m.sheet||!/^[A-Z]{1,3}[1-9][0-9]{0,6}$/.test(m.cell))||new Set(dest).size!==dest.length||new Set(ops.map(m=>m.file)).size>2){$('pdfMapStatus').textContent='Informe destinos válidos e distintos em até dois arquivos Excel.';return;}
+ if(pdfMaps.some(m=>!pdfMapValid(m))||new Set(dest).size!==dest.length||new Set(ops.map(m=>m.file)).size>2){$('pdfMapStatus').textContent='Informe destinos válidos e distintos em até dois arquivos Excel.';return;}
  if(!confirm('Carregar mapeamento no editor? A simulação verificará as evidências e células vazias.'))return;
  reset({version:1,name:'Transferência PDF → Excel',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'pdf',type:'operation',label:'Transferir campos PDF',x:350,y:260,config:{operations:ops}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'pdf',port:'out'},{from:'pdf',to:'review',port:'out'}]});$('pdfDialog').close();$('fit').click();
 };
@@ -807,3 +846,57 @@ $('learningPreview').onclick=async()=>{
  }catch(e){$('learningStatus').textContent=e.message;}finally{learnBusy=false;$('learningPreview').disabled=false;for(const x of controls)x.disabled=false;}
 };
 $('learningApply').onclick=()=>{if(learnBusy||!learnProposal||learnChoice.path!==$('path').value.trim())return;if(!confirm('Substituir o fluxo atual pelo procedimento preparado?'))return;const g=learnProposal;$('learningDialog').close();reset(g);$('fit').click();learnReset();};
+
+const modalHelp={"filter":"Filtra a lista de alterações exibidas; não altera a simulação.","auditToggle":"Abre a conferência técnica e a auditoria opcional por IA.","liveToggle":"Compare as células originais e simuladas lado a lado.","viewPlan":"Exibe as operações realmente executadas no fluxo.","auditProvider":"Serviço externo que analisará o relatório.","auditModel":"Identificador do modelo disponível no provedor selecionado.","auditKey":"Deixe vazio se a chave já estiver configurada no servidor.","auditValues":"Se marcado, valores e fórmulas da amostra serão enviados ao provedor externo.","auditConsent":"Autoriza o envio do contexto descrito acima. Não marque sem autorização.","auditRun":"Solicita parecer adicional da IA; não substitui a conferência técnica.","liveFile":"Escolha o arquivo para comparar.","liveSheet":"Escolha a aba para comparar.","liveRow":"Primeira linha da janela de visualização.","liveCol":"Primeira coluna da janela, em números: 1 = A, 2 = B.","liveLoad":"Atualiza a janela de comparação.","approve":"Confirma que você revisou as alterações e autoriza exportar cópias.","learnSave":"Salva regras após a exportação aprovada para reutilizar em novos fluxos.","export":"Baixa as cópias Excel, o fluxo e a auditoria em um ZIP.","aiProvider":"Escolha o serviço que vai interpretar suas instruções.","aiModel":"Nome exato do modelo habilitado na sua conta.","aiKey":"Chave de acesso do provedor; deixe vazio se configurada no servidor.","copilotMode":"Usa o fluxo atual como ponto de partida, enviando suas configurações.","aiPrompt":"Descreva arquivos, abas, cálculos, intervalos e resultados desejados.","aiDiscovery":"Envia estrutura e cabeçalhos detectados ao provedor; pode conter informações internas.","aiSample":"Envia uma pequena amostra de valores da aba escolhida, além do contexto.","aiFile":"Arquivo da amostra que você autorizou enviar.","aiSheet":"Aba da amostra a ser enviada.","aiConsent":"Autoriza o envio de contexto ao provedor externo.","aiGenerate":"Gera uma proposta de fluxo para revisão, sem alterar originais.","aiApply":"Carrega a proposta no editor para simulação.","libraryProject":"Nome do grupo utilizado para organizar os fluxos salvos.","librarySave":"Guarda uma cópia local do fluxo atual.","discoverySearch":"Filtra os arquivos ou caminhos exibidos.","execStart":"Executa em memória e registra alterações sem sobrescrever as planilhas.","execStop":"Solicita o cancelamento da execução atual.","execReview":"Abre os resultados para conferência antes da exportação.","qualityFile":"Arquivo Excel que você deseja analisar.","qualitySheet":"Aba que contém os dados a verificar.","qualityRange":"Intervalo sem cabeçalho, por exemplo C2:C100. Selecione apenas as células a transformar.","qualityRule":"Escolha limpeza de espaços, conversão de moeda ou data, conforme o tipo de informação.","qualityKey":"Coluna de identificadores para detectar repetições. Não exclui registros.","qualityAnalyze":"Mostra os candidatos e os dados que seriam preservados, sem gravar alterações.","qualityApply":"Cria o fluxo de limpeza para revisão e simulação.","joinDetect":"Usa o Auto Discovery para sugerir um intervalo e seus cabeçalhos.","joinSwap":"Troca as bases mantendo seus intervalos e suas chaves.","joinMode":"Inner: somente pares. Left: mantém a esquerda. Full: mantém ambas as bases.","joinDuplicates":"Bloquear protege contra repetição; expandir gera todas as combinações e pode multiplicar valores.","joinOutput":"Nome de um novo XLSX. Não use um arquivo existente.","joinOutputSheet":"Nome da aba a criar no arquivo de resultado.","joinPreview":"Conta correspondências, exclusivos e duplicidades antes de criar o fluxo.","joinApply":"Carrega o cruzamento para simulação.","dashboardFile":"Nome de um arquivo Excel novo para receber o relatório.","dashboardSheet":"Nome da aba de apresentação.","dashboardGroup":"Agrupa por mês, ano ou texto exato de categoria.","dashboardChart":"Colunas/linhas comparam séries; pizza/rosca aceitam uma série.","dashboardAdd":"Adiciona uma base de valores ao comparativo, até quatro.","dashboardDifference":"Calcula a segunda série menos a primeira; use duas séries.","dashboardPreview":"Calcula e mostra os indicadores antes de gerar o fluxo.","dashboardApply":"Carrega a automação que criará o novo XLSX.","pdfFile":"PDF já importado ou localizado na pasta inventariada.","pdfBackend":"Automático usa PDFCraft quando disponível, com alternativa local. Escolha manualmente para testar outro leitor.","pdfAnalyze":"Extrai texto e identifica campos explícitos; não altera o documento.","pdfModel":"Identificador do modelo Gemini. A chave pode estar na variável de ambiente.","pdfPrompt":"Informe quais campos adicionais procurar, sem inventar informações.","pdfConsent":"Autoriza enviar o texto do PDF ao Gemini. Use somente documentos autorizados.","pdfAI":"Solicita campos adicionais e verifica se os valores existem literalmente no texto.","pdfNext":"Abre os campos selecionados para indicar as células de destino.","pdfClearMappings":"Remove todas as seleções desta transferência; não modifica arquivos.","pdfApply":"Cria um fluxo para simulação; células ocupadas e evidências são verificadas pelo motor.","scheduleFrequency":"Define se a simulação deve ocorrer diariamente, semanalmente ou mensalmente.","scheduleTime":"Horário de Brasília para iniciar a simulação, com servidor ativo.","scheduleWeek":"Dia da semana da execução.","scheduleDay":"Dia do mês, de 1 a 28.","scheduleSave":"Salva uma cópia determinística do fluxo atual. Não grava originais.","scheduleRefresh":"Consulta agendamentos e resultados disponíveis.","ocrCheck":"Verifica CLI, modelos Rust e idioma português instalado.","ocrFile":"PDF de até 20 MB e 10 páginas; não precisa de planilha.","ocrEngine":"Automático prefere texto digital ou OCR português; Rust reconhece sem acentos.","ocrStart":"Executa reconhecimento local e identifica candidatos monetários.","ocrTabFields":"Lista campos e possíveis valores, não totais validados.","ocrTabText":"Mostra o texto por página e a confiança informada pelo motor.","ocrPage":"Página que deseja consultar.","ocrDownload":"Exporta texto, evidências e coordenadas em JSON.","ocrCopy":"Copia o texto reconhecido para a área de transferência.","scannerFile":"Importe PDF, JPG ou PNG de até 20 MB.","scannerCamera":"Abre a câmera quando o dispositivo e navegador oferecem suporte.","scannerPage":"Número da página a abrir; uma por vez.","scannerLoad":"Renderiza a página sem modificar o original.","scannerCrop":"Sem recorte preserva a página. Automático sugere bordas. Manual usa quatro cantos.","scannerRotate":"Gira a página em múltiplos de 90 graus.","scannerMode":"Escolhe cores, tons de cinza ou preto e branco.","scannerContrast":"Realça diferenças entre fundo e letras. Confira se nenhum detalhe sumiu.","scannerSharpness":"Aumenta a definição de contornos; excesso pode introduzir ruído.","scannerDeskew":"Tenta corrigir pequenas inclinações detectadas.","scannerDenoise":"Suaviza ruído da imagem; confira números pequenos.","scannerCorners":"Apaga os quatro cantos marcados para refazer o recorte.","scannerTreat":"Gera uma prévia com os ajustes escolhidos.","scannerAdd":"Adiciona a imagem tratada à fila, sem substituir o original.","scannerPNG":"Baixa a página tratada como imagem.","scannerSearchable":"Inclui uma camada textual OCR; exige Tesseract português.","scannerExport":"Gera um novo PDF com a ordem da fila.","scannerOCR":"Encaminha as páginas da fila para reconhecimento de campos.","scannerClear":"Remove todas as páginas da fila temporária.","learningPreview":"Confere as regras, extrai novos valores e prepara o fluxo.","learningApply":"Carrega a receita preparada; ainda é necessário simular.","learnName":"Escolha um nome que descreva o procedimento.","learnConsent":"Autoriza guardar as regras no SQLite do servidor.","learnConfirm":"Salva o procedimento após uma execução aprovada e exportada.","joinLeftFile":"Arquivo que compõe esta base.","joinLeftSheet":"Aba que contém a tabela desta base.","joinLeftRange":"Intervalo de dados sem cabeçalho nem totais; por exemplo A2:D100.","joinLeftKeys":"Letras das colunas que identificam registros. Use a mesma ordem semântica nas duas bases.","joinRightFile":"Arquivo que compõe esta base.","joinRightSheet":"Aba que contém a tabela desta base.","joinRightRange":"Intervalo de dados sem cabeçalho nem totais; por exemplo A2:D100.","joinRightKeys":"Letras das colunas que identificam registros. Use a mesma ordem semântica nas duas bases.","chatModel":"Identificador do modelo de IA utilizado pelo Copilot.","chatKey":"Chave do provedor, mantida apenas durante a consulta.","chatConsent":"Autoriza enviar o fluxo e o contexto escolhido ao provedor externo.","chatPrompt":"Descreva a alteração que deseja fazer no fluxo atual.","chatSend":"Envia a instrução para criar uma proposta; não aplica automaticamente.","chatApply":"Aplica a proposta revisada ao editor.","chatUndo":"Restaura o fluxo anterior à última aplicação."};
+
+(function initModalHelp(){
+ let active=null,tip=null,pinned=false,seq=0;
+ function closeHelp(){if(active)active.setAttribute('aria-expanded','false');if(tip)tip.hidden=true;active=null;pinned=false;}
+ function showHelp(icon,lock=false){
+  if(!icon.isConnected||!icon.getClientRects().length)return;
+  if(active!==icon)closeHelp();
+  const host=icon.closest('dialog,#copilotDialog');if(!host)return;
+  tip=host.querySelector('.modalTooltip');
+  if(!tip){tip=el('div',undefined,'modalTooltip');tip.id='modal-help-'+(++seq);tip.setAttribute('role','tooltip');tip.hidden=true;host.append(tip);}
+  active=icon;pinned=lock||pinned;tip.textContent=icon.dataset.explanation;tip.hidden=false;
+  icon.setAttribute('aria-describedby',tip.id);icon.setAttribute('aria-expanded','true');
+  const a=icon.getBoundingClientRect(),d=host.getBoundingClientRect(),w=tip.offsetWidth,hh=tip.offsetHeight;
+  const left=Math.max(d.left+8,Math.min(a.left,d.right-w-8,innerWidth-w-8));
+  let top=a.bottom+8;if(top+hh>Math.min(d.bottom,innerHeight)-8)top=a.top-hh-8;
+  tip.style.left=Math.max(4,left)+'px';tip.style.top=Math.max(4,top)+'px';
+ }
+ function attach(control,explanation){
+  if(!explanation||control.dataset.helpReady)return;control.dataset.helpReady='1';
+  const label=control.closest('label'),icon=el('span','?','modalHelpIcon');icon.tabIndex=0;icon.setAttribute('role','button');icon.setAttribute('aria-label','Ajuda: '+(label?.textContent.trim().slice(0,100)||control.textContent.trim()||control.id||'campo'));icon.setAttribute('aria-expanded','false');icon.dataset.explanation=explanation;
+  if(label){
+   if(!control.hasAttribute('aria-label')&&!control.hasAttribute('aria-labelledby')){const caption=[...label.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim();if(caption)control.setAttribute('aria-label',caption);}
+   if(control.type==='checkbox')label.append(icon);else label.insertBefore(icon,control);
+  }else if(control.tagName==='BUTTON'){
+   // Do not wrap or move controls: adjacent help preserves existing listeners and layout.
+   control.insertAdjacentElement('afterend',icon);
+  }else control.insertAdjacentElement('afterend',icon);
+  icon.addEventListener('pointerenter',()=>showHelp(icon));icon.addEventListener('pointerleave',()=>{if(!pinned&&document.activeElement!==icon)closeHelp();});
+  icon.addEventListener('focus',()=>showHelp(icon));icon.addEventListener('blur',()=>closeHelp());
+  icon.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(active===icon&&pinned)closeHelp();else showHelp(icon,true);});
+  icon.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();showHelp(icon,true);}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeHelp();}});
+ }
+ const seriesHelp={label:'Nome da série no gráfico e nos indicadores.',file:'Arquivo original que fornece os valores.',sheet:'Aba que contém os dados da série.',range:'Intervalo sem cabeçalhos ou totais.',group_column:'Coluna usada para agrupar por período ou categoria.',value_column:'Coluna que contém valores numéricos.'};
+ function refresh(root){
+  for(const control of root.querySelectorAll('input,select,textarea,button')){
+   let explanation=modalHelp[control.id]||control.dataset.help;
+   if(!explanation&&control.closest('#dashboardSources'))explanation=seriesHelp[control.dataset.key];
+   if(!explanation&&control.closest('#learningBindings'))explanation=control.dataset.role?'Selecione o novo PDF correspondente ao papel aprendido.':control.dataset.row!==undefined?'Informe a linha vazia de destino, abaixo do cabeçalho.':null;
+   if(!explanation&&control.closest('#pdfFields')&&control.textContent.startsWith('Mapear'))explanation='Adiciona este valor à lista de destinos. Você pode transferir o mesmo campo para mais de uma célula.';
+   if(!explanation&&control.closest('#pdfText')&&control.textContent==='+')explanation='Escolha um trecho literal da linha para transferir.';
+   if(!explanation&&control.closest('#pdfMappings')&&control.textContent==='Remover')explanation='Retira este campo da transferência.';
+   attach(control,explanation);
+  }
+ }
+ for(const root of document.querySelectorAll('dialog,#copilotDialog')){
+  refresh(root);
+  new MutationObserver(()=>refresh(root)).observe(root,{childList:true,subtree:true});
+  root.addEventListener('close',closeHelp);
+ }
+ document.addEventListener('pointerdown',e=>{if(active&&!active.contains(e.target)&&!tip?.contains(e.target))closeHelp();},true);
+ document.addEventListener('scroll',closeHelp,true);window.addEventListener('resize',closeHelp);
+})();

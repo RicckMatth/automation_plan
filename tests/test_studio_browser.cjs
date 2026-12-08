@@ -60,6 +60,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('sectionSource').locator('summary').click();assert.equal(await loc('path').inputValue(),'/demo');
   assert.match(await loc('inventoryText').innerText(),/2 arquivo/);
   await loc('joinOpen').click();
+  const help=loc('joinMode').locator('..').locator('.modalHelpIcon');await help.hover();await page.waitForFunction(()=>[...document.querySelectorAll('#joinDialog .modalTooltip')].some(x=>!x.hidden&&x.textContent.includes('Inner')));await help.focus();await help.press('Escape');assert.equal(await loc('joinDialog').isVisible(),true);
   await loc('joinDetect').click();await page.waitForFunction(()=>document.getElementById('joinLeftRange').value==='A2:B3');
   await loc('joinLeftDetected').getByRole('button',{name:'A · Código',exact:true}).click();
   await loc('joinLeftDetected').getByRole('button',{name:'B · Período',exact:true}).click();
@@ -108,10 +109,13 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('pdfOpen').click();
   await page.waitForFunction(()=>document.getElementById('pdfFile').value==='nota.pdf');
   await loc('pdfAnalyze').click();await loc('pdfFields').getByRole('button',{name:'Mapear'}).click();
+  assert.equal(await loc('pdfStepFields').getAttribute('aria-current'),'step');
+  await loc('pdfNext').click();assert.equal(await loc('pdfApply').isDisabled(),true);
   const mapping=loc('pdfMappings').locator('section').first();
   await mapping.locator('select').nth(0).selectOption('a.xlsx');
   await mapping.locator('select').nth(1).selectOption('Dados');
-  await mapping.locator('input').fill('A2');
+  await mapping.locator('input').fill('XFE2');assert.equal(await loc('pdfApply').isDisabled(),true);
+  await mapping.locator('input').fill('A2');assert.equal(await loc('pdfApply').isEnabled(),true);
   await loc('pdfApply').click();assert.equal(await loc('title').inputValue(),'Transferência PDF → Excel');
   await loc('dashboardOpen').click();
   const source=loc('dashboardSources').locator('section').first();

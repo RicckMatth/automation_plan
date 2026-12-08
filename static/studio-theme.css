@@ -115,3 +115,34 @@ dialog{border-radius:15px;box-shadow:0 24px 90px #22264438;color:var(--ink);back
 #sectionPDF .sideSectionBody p{font-size:11px;line-height:1.5;color:var(--muted)}#scannerDialog{width:min(1250px,96vw)}.scannerInputs,.scannerControls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}.scannerInputs input[type=file]{max-width:100%}.scannerCompare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}.scannerCompare section,.scannerQueue{border:1px solid var(--line);border-radius:10px;padding:12px;background:#fafbfe;min-width:0}.scannerCompare canvas{display:block;width:100%;height:auto;background:white;border-radius:5px;cursor:crosshair}.scannerCompare p{font-size:11px;color:var(--muted)}.scannerControls input[type=range]{width:100%}.scannerQueue{margin-top:16px}.scannerPageItem{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:6px 0}.scannerPageItem span{flex:1;min-width:0;overflow-wrap:anywhere}.scannerPageItem button{padding:5px 8px}@media(max-width:750px){.scannerInputs,.scannerControls{grid-template-columns:repeat(2,minmax(0,1fr))}.scannerCompare{grid-template-columns:1fr}}
 
 #learningDialog{width:min(1000px,96vw)}#learnSaveDialog{width:min(650px,96vw)}.learnCard{border:1px solid var(--line);border-radius:10px;background:#fafbfe;padding:12px;margin:8px 0}.learnCard strong{color:var(--accent)}.learnCard button{margin-right:6px}.learnCard p,.learnCard small{color:var(--muted)}#learningConfig{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}#learningBindings label{margin:10px 0}#learningResult{margin:10px 0}
+
+/* Accessible modal system: one scrolling body and persistent actions. */
+dialog[open]{display:flex;flex-direction:column;max-height:92dvh;overflow:hidden;border-radius:16px}
+dialog .dialoghead{flex:none;padding:18px 22px;background:#fff;gap:16px}
+dialog .dialoghead h2{font-size:21px;line-height:1.25;margin:5px 0}
+dialog .dialoghead p{font-size:12px;line-height:1.5}
+dialog .dialoghead>button{flex-shrink:0}
+dialog .aiBody,dialog .execBody,.modalReviewBody{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;padding:18px 22px;overscroll-behavior:contain}
+dialog .dialogfoot{flex:none;position:relative;bottom:auto;padding:14px 22px;background:#fff}
+dialog .modalGuide{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;margin:0 0 18px;border:1px solid var(--line);border-radius:10px;background:#f7f8fc}
+.modalGuideMark{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:7px;background:#eae9ff;color:var(--accent);font-weight:750}
+.modalGuide strong{font-size:13px;color:var(--ink)}.modalGuide p{margin:3px 0 0;color:var(--muted);font-size:12px}
+dialog label{font-size:12px;line-height:1.5;color:var(--ink)}
+dialog label:not(.aiCheck)>input:not([type=checkbox]),dialog label>select,dialog label>textarea{margin-top:5px}
+dialog input:focus-visible,dialog select:focus-visible,dialog textarea:focus-visible,dialog button:focus-visible,.modalHelpIcon:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+dialog .reviewtools{padding:0 0 12px;justify-content:flex-start}.modalReviewBody #diff{max-height:none;padding:0}.modalReviewBody #auditPanel,.modalReviewBody #livePreview{max-height:none}
+.modalHelpIcon{display:inline-grid;place-items:center;vertical-align:middle;width:18px;height:18px;flex:none;border:1px solid #a9b1c8;border-radius:50%;background:#fff;color:#576482;font:700 11px/1 "Segoe UI",Arial,sans-serif;cursor:help;margin:0 4px;touch-action:manipulation;user-select:none}
+.modalHelpIcon:hover,.modalHelpIcon:focus-visible,.modalHelpIcon[aria-expanded=true]{color:var(--accent);border-color:var(--accent);background:#eeedff}
+.modalTooltip{position:fixed;z-index:9999;width:max-content;max-width:min(300px,calc(100vw - 36px));padding:11px 13px;border-radius:9px;background:#273149;color:#fff;font:400 12px/1.55 "Segoe UI",Arial,sans-serif;box-shadow:0 5px 18px #151d3733;pointer-events:none;overflow-wrap:anywhere}
+.pdfSteps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:14px 22px 8px;flex:none}
+.pdfStep{display:flex;align-items:center;gap:10px;text-align:left;padding:11px;background:#f7f8fc;border-color:var(--line);min-width:0}
+.pdfStep>span{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#e8eaf2;flex:none;font-weight:700}
+.pdfStep strong,.pdfStep small{display:block}.pdfStep small{color:var(--muted);font-size:11px}.pdfStep[aria-current=step]{background:#eeedff;border-color:#7775d9;color:var(--accent)}.pdfStep[aria-current=step]>span{background:var(--accent);color:#fff}
+.pdfStats{display:flex;gap:8px;flex-wrap:wrap;padding:0 22px 12px;border-bottom:1px solid var(--line);flex:none}.pdfStats span{padding:6px 10px;border-radius:7px;background:#f5f6fa;color:var(--muted);font-size:11px}.pdfStats strong{color:var(--ink);margin-left:5px}
+#pdfDialog .pdfWizardBody{min-height:160px}#pdfDialog .pdfColumns{margin-top:12px;align-items:start}.pdfSourcePanel{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fafbfe}.pdfSourcePanel h3{margin:0}.pdfSourcePanel>p{margin:4px 0 10px;font-size:12px;color:var(--muted)}
+#pdfDialog #pdfText,#pdfDialog #pdfFields{max-height:38dvh;background:#fff;border-radius:8px;padding:8px;overflow:auto}.pdfValue{font-size:17px;font-weight:650;color:var(--ink);overflow-wrap:anywhere}.pdfField{margin:0 0 8px;padding:12px}.pdfField.pdfSelected{border-color:#7775d9;background:#f7f7ff}
+#pdfDialog #pdfMappings{grid-template-columns:1fr;gap:10px}.pdfMap{margin:0;padding:14px}.pdfMapControls{display:grid;grid-template-columns:1.2fr 1fr .7fr 1fr;gap:12px}.pdfMap.pdfPending{border-left:3px solid #c18a36}.pdfMapState{font-size:11px;color:var(--muted)}.pdfMap.pdfPending .pdfMapState{color:#8b5c15}
+.pdfWizardFoot{align-items:center;gap:12px}.pdfWizardFoot small{display:block;max-width:440px;color:var(--muted);font-size:11px}.pdfFootActions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+dialog [hidden]{display:none!important}
+@media(max-width:750px){dialog[open]{max-height:94dvh;width:96vw}dialog .dialoghead,dialog .dialogfoot{padding:12px}dialog .aiBody,dialog .execBody,.modalReviewBody{padding:12px}.pdfSteps,.pdfStats{padding-left:12px;padding-right:12px}.pdfStep{padding:7px;gap:5px}.pdfStep>span{width:22px;height:22px}.pdfStep small{display:none}.pdfMapControls{grid-template-columns:1fr 1fr}.pdfWizardFoot>div{width:100%}.pdfFootActions{justify-content:flex-start}#pdfDialog #pdfText,#pdfDialog #pdfFields{max-height:32dvh}}
+@media(prefers-reduced-motion:reduce){dialog[open]{animation:none}}
