@@ -26,6 +26,13 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
    const d=route.request().postDataJSON();
    if(d.action==='scan')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]},{file:'b.xlsx',sheets:[{name:'Pagamentos',rows:3,columns:2}]}]}});
    if(d.action==='ocr_status')return route.fulfill({json:{installed:true,ready:true,detail:'Motores disponíveis',engine_status:{studio_engines:[{id:'ocrs',available:true},{id:'tesseract',available:true}]}}});
+   if(d.action==='learn_list')return route.fulfill({json:{procedures:[{id:'learn1',name:'Nota aprendida',kind:'pdf',updated:'2026-12-08T12:00:00Z',operations:1}]}});
+   if(d.action==='learn_detail')return route.fulfill({json:{name:'Nota aprendida',kind:'pdf',roles:[{id:'Documento 1',backend:'pypdf'}],targets:[{id:'0',file:'a.xlsx',sheet:'Dados',example_row:2}],rules:[{role:'Documento 1',field:'nota',file:'a.xlsx',sheet:'Dados',column:'A',header:'Nota',type:'text'}]}});
+   if(d.action==='learn_prepare'){
+    assert.equal(d.bindings['Documento 1'],'nota.pdf');assert.equal(d.rows['0'],3);
+    const g={version:1,name:'Nota aprendida',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'learned',type:'operation',label:'Procedimento aprendido',x:350,y:260,config:{operations:[{op:'set',file:'a.xlsx',sheet:'Dados',cell:'A3',value:'000999'}]}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'learned',port:'out'},{from:'learned',to:'review',port:'out'}]};
+    return route.fulfill({json:{graph:g,count:1,note:'Novo documento',preview:[{field:'nota',value:'000999',pdf:'nota.pdf',page:1,line:2,evidence:'Nota: 000999',file:'a.xlsx',sheet:'Dados',cell:'A3'}]}});
+   }
    if(d.action==='pdf_list')return route.fulfill({json:{files:[{file:'nota.pdf',bytes:100}]}});
    if(d.action==='pdf_analyze')return route.fulfill({json:{file:'nota.pdf',sha256:'a'.repeat(64),pages:[{page:1,method:'pypdf',lines:[{line:1,text:'Numero da nota: 000123'}]}],fields:[{field:'nota',page:1,line:1,value:'000123',evidence:'Numero da nota: 000123',method:'pypdf'}]}});
    if(d.action==='discover')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{sheet:'Dados',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Código'},{column:'B',label:'Período'}]}]}]},{file:'b.xlsx',sheets:[{sheet:'Pagamentos',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Período'},{column:'B',label:'Código'}]}]}]}]}});
@@ -88,6 +95,16 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('scannerOCR').click();await loc('ocrDialog').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('ocrStart').disabled);
   assert.match(await loc('ocrFile').inputValue(),/digitalizacao.pdf/);await loc('ocrClose').click();
   await loc('searchableOpen').click();assert.equal(await loc('scannerSearchable').isChecked(),true);await loc('scannerClose').click();
+  await loc('sectionTemplates').locator('summary').click();
+  await loc('learningOpen').click();await loc('learningList').getByRole('button',{name:'Usar',exact:true}).click();
+  await loc('learningBindings').locator('select').selectOption('nota.pdf');
+  await loc('learningBindings').locator('input').fill('3');await loc('learningPreview').click();
+  await page.waitForFunction(()=>!document.getElementById('learningApply').disabled);
+  assert.match(await loc('learningResult').innerText(),/000999/);
+  await loc('learningBindings').locator('input').fill('4');assert.equal(await loc('learningApply').isDisabled(),true);
+  await loc('learningBindings').locator('input').fill('3');await loc('learningPreview').click();await page.waitForFunction(()=>!document.getElementById('learningApply').disabled);
+  await loc('learningApply').click();assert.equal(await loc('title').inputValue(),'Nota aprendida');
+  await loc('sectionTemplates').locator('summary').click();
   await loc('pdfOpen').click();
   await page.waitForFunction(()=>document.getElementById('pdfFile').value==='nota.pdf');
   await loc('pdfAnalyze').click();await loc('pdfFields').getByRole('button',{name:'Mapear'}).click();

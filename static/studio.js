@@ -763,10 +763,10 @@ async function scanExport(toOCR){
 $('scannerExport').onclick=()=>scanExport(false);$('scannerOCR').onclick=()=>scanExport(true);
 
 let learnBusy=false,learnChoice=null,learnProposal=null;
-$('learnSave').onclick=()=>{if(!result||!runId)return;$('learnName').value=graph.name.slice(0,100);$('learnConsent').checked=false;$('learnSaveStatus').textContent='';$('learnSaveDialog').showModal();};
+$('learnSave').onclick=()=>{if(!result||!runId||learnBusy)return;$('learnName').value=graph.name.slice(0,100);$('learnConsent').checked=false;$('learnSaveStatus').textContent='';$('learnSaveDialog').showModal();};
 $('learnSaveClose').onclick=()=>$('learnSaveDialog').close();
 $('learnConfirm').onclick=async()=>{
- if(learnBusy)return;if(!$('learnConsent').checked){$('learnSaveStatus').textContent='Autorize o armazenamento local.';return;}
+ if(learnBusy||!result||!runId)return;if(!$('learnConsent').checked){$('learnSaveStatus').textContent='Autorize o armazenamento local.';return;}
  learnBusy=true;$('learnConfirm').disabled=true;
  try{const d=await api('learn_save',{id:runId,name:$('learnName').value.trim(),consent:true});$('learnSaveStatus').textContent='Procedimento salvo: '+(d.kind==='pdf'?'regras PDF reutilizáveis.':'operações Excel aprovadas.');$('learnConsent').checked=false;}
  catch(e){$('learnSaveStatus').textContent=e.message;}finally{learnBusy=false;$('learnConfirm').disabled=false;}

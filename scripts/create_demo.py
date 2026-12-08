@@ -26,3 +26,16 @@ print('Smart Join: '+str(create_join(folder.parent/'demo_join')))
 
 from create_pdf_demo import create as create_pdf
 print('PDF: '+str(create_pdf(folder.parent/'demo_pdf')))
+
+learning_folder=create_pdf(folder.parent/'demo_learning')
+from reportlab.pdfgen import canvas
+for name,lines in [
+    ('Nota_000999.pdf',['NOTA FISCAL - DEMONSTRACAO FICTICIA','Numero da nota: 000999','Fornecedor: Empresa Nova Ltda','CNPJ: 00.000.000/0002-00','Data de emissao: 07/12/2026','Valor total: R$ 321,45','Empenho: 000078','Descricao: Material de demonstracao']),
+    ('Pagamento_000999.pdf',['PAGAMENTO - DEMONSTRACAO FICTICIA','Numero da nota: 000999','Data de pagamento: 08/12/2026','Valor pago: R$ 300,00','Processo: 000654'])
+]:
+    target=learning_folder/name
+    if not target.exists():
+        c=canvas.Canvas(str(target))
+        for i,line in enumerate(lines):c.drawString(60,790-i*24,line)
+        c.save()
+print('Aprendizagem: '+str(learning_folder))
