@@ -74,7 +74,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('sectionSource').locator('summary').click();assert.equal(await loc('path').inputValue(),'/demo');
   assert.match(await loc('inventoryText').innerText(),/2 arquivo/);
   await loc('joinOpen').click();
-  const help=loc('joinMode').locator('..').locator('.modalHelpIcon');await help.hover();await page.waitForFunction(()=>[...document.querySelectorAll('#joinDialog .modalTooltip')].some(x=>!x.hidden&&x.textContent.includes('Inner')));await help.focus();await help.press('Escape');assert.equal(await loc('joinDialog').isVisible(),true);
+  const help=loc('joinMode').locator('..').locator('.modalHelpIcon');await help.scrollIntoViewIfNeeded();await help.hover();await help.focus();await page.waitForFunction(()=>[...document.querySelectorAll('#joinDialog .modalTooltip')].some(x=>!x.hidden&&x.textContent.includes('Inner')));await help.press('Escape');assert.equal(await loc('joinDialog').isVisible(),true);
   await loc('joinDetect').click();await page.waitForFunction(()=>document.getElementById('joinLeftRange').value==='A2:B3');
   await loc('joinLeftDetected').getByRole('button',{name:'A · Código',exact:true}).click();
   await loc('joinLeftDetected').getByRole('button',{name:'B · Período',exact:true}).click();
