@@ -33,6 +33,10 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
     const g={version:1,name:'Nota aprendida',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'learned',type:'operation',label:'Procedimento aprendido',x:350,y:260,config:{operations:[{op:'set',file:'a.xlsx',sheet:'Dados',cell:'A3',value:'000999'}]}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'learned',port:'out'},{from:'learned',to:'review',port:'out'}]};
     return route.fulfill({json:{graph:g,count:1,note:'Novo documento',preview:[{field:'nota',value:'000999',pdf:'nota.pdf',page:1,line:2,evidence:'Nota: 000999',file:'a.xlsx',sheet:'Dados',cell:'A3'}]}});
    }
+   if(d.action==='cell_picker'){
+    assert.equal(d.file,'a.xlsx');assert.equal(d.sheet,'Dados');
+    const cols=['A','B'];return route.fulfill({json:{row:d.row,col:d.col,columns:cols,used_rows:1,used_columns:2,rows:[{number:d.row,cells:cols.map((x,i)=>({address:x+d.row,text:d.row===1?'Cabeçalho':'',occupied:d.row===1,merged:false}))},{number:d.row+1,cells:cols.map(x=>({address:x+(d.row+1),text:'',occupied:false,merged:false}))}]}});
+   }
    if(d.action==='pdf_list')return route.fulfill({json:{files:[{file:'nota.pdf',bytes:100}]}});
    if(d.action==='pdf_analyze')return route.fulfill({json:{file:'nota.pdf',sha256:'a'.repeat(64),pages:[{page:1,method:'pypdf',lines:[{line:1,text:'Numero da nota: 000123'}]}],fields:[{field:'nota',page:1,line:1,value:'000123',evidence:'Numero da nota: 000123',method:'pypdf'}]}});
    if(d.action==='discover')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{sheet:'Dados',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Código'},{column:'B',label:'Período'}]}]}]},{file:'b.xlsx',sheets:[{sheet:'Pagamentos',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Período'},{column:'B',label:'Código'}]}]}]}]}});
@@ -115,7 +119,10 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await mapping.locator('select').nth(0).selectOption('a.xlsx');
   await mapping.locator('select').nth(1).selectOption('Dados');
   await mapping.locator('input').fill('XFE2');assert.equal(await loc('pdfApply').isDisabled(),true);
-  await mapping.locator('input').fill('A2');assert.equal(await loc('pdfApply').isEnabled(),true);
+  await mapping.getByRole('button',{name:'Selecionar célula na planilha'}).click();
+  await loc('cellPickerGrid').locator('[data-address=A1]').waitFor();assert.equal(await loc('cellPickerGrid').locator('[data-address=A1]').isDisabled(),true);
+  await loc('cellPickerGrid').locator('[data-address=A2]').click();await loc('cellPickerConfirm').click();
+  assert.equal(await mapping.locator('input').inputValue(),'A2');assert.equal(await loc('pdfApply').isEnabled(),true);
   await loc('pdfBack').click();assert.match(await loc('pdfFields').innerText(),/1 destino/);
   await loc('pdfNext').click();assert.equal(await mapping.locator('input').inputValue(),'A2');
   await page.setViewportSize({width:390,height:844});assert.equal(await loc('pdfApply').isVisible(),true);assert.equal(await loc('pdfDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);await page.setViewportSize({width:1440,height:900});

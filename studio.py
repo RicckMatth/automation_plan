@@ -176,6 +176,10 @@ def action():
         if op=='scan':
             root,items=engine.scan(d['path'])
             return jsonify(files=items)
+        if op=='cell_picker':
+            root,items=engine.scan(d['path'])
+            if d['file'] not in {i['file'] for i in items if not i.get('error')}:raise ValueError('Arquivo não inventariado.')
+            return jsonify(engine.cell_picker(root,d['file'],d['sheet'],d.get('row',1),d.get('col',1)))
         if op=='preview':
             root,items=engine.scan(d['path'])
             if d['file'] not in {i['file'] for i in items if not i.get('error')}: raise ValueError('Arquivo não inventariado.')

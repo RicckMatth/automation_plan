@@ -89,6 +89,29 @@ def preview(root, file, name):
     finally:
         w.close()
 
+def cell_picker(root, file, name, row=1, col=1):
+    """Bounded, read-only grid, including blank cells beyond the used range."""
+    if type(row) is not int or type(col) is not int or not 1<=row<=1048576 or not 1<=col<=16384:
+        raise ValueError('Posição fora dos limites do Excel.')
+    w=load(within(root,file))
+    try:
+        s=sheet(w,name)
+        max_row,max_col=s.max_row,s.max_column
+        columns=[get_column_letter(k) for k in range(col,min(col+8,16385))]
+        rows=[]
+        for n in range(row,min(row+20,1048577)):
+            entries=[]
+            for k in range(col,min(col+8,16385)):
+                cell=s.cell(n,k)
+                merged=cell.coordinate in s.merged_cells
+                value=serial(cell.value)
+                display='' if value is None else str(value)[:240]
+                entries.append({'address':cell.coordinate,'text':display,'occupied':cell.value is not None,'merged':merged})
+            rows.append({'number':n,'cells':entries})
+        return {'row':row,'col':col,'columns':columns,'rows':rows,'used_rows':max_row,'used_columns':max_col}
+    finally:
+        w.close()
+
 def state(c):
     fill = c.fill.fgColor
     return {'value':serial(c.value), 'type':c.data_type, 'bold':bool(c.font.bold), 'fill':str(fill.value), 'font_color':str(c.font.color.value) if c.font.color else None, 'number_format':c.number_format}
