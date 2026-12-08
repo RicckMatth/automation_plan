@@ -182,7 +182,7 @@ def generate(data,invoke=call):
         raise ValueError('A IA não propôs um fluxo seguro. Ative Auto Discovery, confira os cabeçalhos e autorize novamente o envio, ou indique os intervalos.')
     graph=build_graph(response)
     if key and key in json.dumps(graph,ensure_ascii=False): raise ValueError('Resposta contém credencial; descartada.')
-    plan=flow.compile_graph(graph,inventory)
+    plan=flow.compile_graph(graph,inventory,root=root)
     try:
         result=engine.simulate(root,inventory,plan)
     except (ValueError,KeyError,TypeError) as e:

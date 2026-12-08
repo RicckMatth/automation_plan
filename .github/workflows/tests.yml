@@ -25,7 +25,8 @@ jobs:
       - run: bash -n scripts/install-pdfcraft.sh
       - run: node --test tests/test_copilot_ui.cjs
       - run: node --test tests/test_studio_layout.cjs
-      - run: node --test tests/test_flow_editor.cjs
       - run: npm install --no-save --package-lock=false playwright@1.55.0
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/test_studio_browser.cjs
+
+      - run: node --test tests/test_flow_editor_browser.cjs

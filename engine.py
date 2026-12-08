@@ -128,6 +128,9 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
     if not isinstance(plan,dict) or not isinstance(plan.get('operations'),list) or not 1<=len(plan['operations'])<=100:
         raise ValueError('Informe de 1 a 100 operações.')
     allowed = {i['file'] for i in inventory if 'error' not in i}
+    for rel,digest in plan.get('data_hashes',{}).items():
+        if rel not in allowed or hashlib.sha256(within(root,rel).read_bytes()).hexdigest()!=digest:
+            raise ValueError('Origem dos dados mudou; simule novamente: '+rel)
     class ObservedLog(list):
         def append(self,entry):
             check()
@@ -137,7 +140,7 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
                 if value is None or type(value) in (int,float,bool):return value
                 return str(value)[:250]
             emit('cell',step=entry['step'],file=entry['file'],sheet=entry['sheet'],cell=entry['cell'],op=entry['op'],node=entry.get('workflow_node'),before=short(entry['before']['value']),after=short(entry['after']['value']),formula=entry['after']['type']=='f',value_type=entry['after']['type'],number_format=entry['after']['number_format'],fill=entry['after']['fill'],bold=entry['after']['bold'],font_color=entry['after']['font_color'])
-    books, hashes, touched, log = {}, {}, set(), ObservedLog()
+    books, hashes, touched, log = {}, dict(plan.get('data_hashes',{})), set(), ObservedLog()
     created=set()
     quality=[]
     joins=[]
@@ -156,7 +159,9 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
             total += p.stat().st_size
             if total>MAX_TOTAL:
                 raise ValueError('Limite total de arquivos excedido.')
-            hashes[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+            current_hash = hashlib.sha256(p.read_bytes()).hexdigest()
+            if rel in hashes and hashes[rel]!=current_hash: raise ValueError('Origem dos dados mudou; simule novamente: '+rel)
+            hashes[rel] = current_hash
             books[rel] = load(p)
             if hashlib.sha256(p.read_bytes()).hexdigest()!=hashes[rel]:
                 raise ValueError('Arquivo mudou durante leitura.')

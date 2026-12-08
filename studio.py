@@ -52,7 +52,7 @@ def worker(j,path,graph):
         check(j['cancel'])
         with lock: j['phase']='planejando'; j['inventory']=inventory
         j['live'].emit('phase',label='Compilando fluxo')
-        plan=flow.compile_graph(graph,inventory,emit,lambda:check(j['cancel']))
+        plan=flow.compile_graph(graph,inventory,emit,lambda:check(j['cancel']),root=root)
         check(j['cancel'])
         with lock: j['phase']='simulando'; j['plan']=plan
         j['live'].emit('phase',label='Executando operações em memória')
@@ -109,6 +109,12 @@ def action():
     global job
     try:
         d=request.get_json(); op=d.get('action')
+        if op=='test_node':
+            root,items=engine.scan(d['path'])
+            partial=flow.preview_graph(d['graph'],d['node'])
+            plan=flow.compile_graph(partial,items,root=root,preview=True)
+            simulated=engine.simulate(root,items,plan) if plan['operations'] else None
+            return jsonify(trace=plan['trace'],outputs=plan['data_outputs'],changes=len(simulated['log']) if simulated else 0,node=d['node'])
         if op=='batch_inventory':
             root,items=engine.scan(d['path'])
             return jsonify(files=items,pdfs=pdf_transfer.inventory(root))
@@ -126,7 +132,7 @@ def action():
             root,items=engine.scan(d['path'])
             graph=d['graph'];flow.validate(graph)
             if any(n['type']=='ai' for n in graph['nodes']):raise ValueError('Agende apenas fluxos determinísticos.')
-            plan=flow.compile_graph(graph,items)
+            plan=flow.compile_graph(graph,items,root=root)
             if any(x['op']=='pdf_transfer' for x in plan['operations']):raise ValueError('Mapeamentos PDF atuais não são agendáveis.')
             return jsonify(id=scheduler.save(root,graph,d['spec']))
         if op=='schedule_toggle':

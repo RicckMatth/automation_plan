@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{
  const route=new URL(req.url,'http://localhost').pathname;
  if(route==='/api/session'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({token:'fixture'}));}
  const file=route==='/studio'?'studio.html':route.startsWith('/static/')?route.slice(8):'';
- if(!file||!['studio.html','studio.js','studio.css','studio-theme.css'].includes(file)){res.writeHead(404);return res.end();}
+ if(!file||!['studio.html','studio.js','studio.css','studio-theme.css','flow-editor.js','flow-editor.css'].includes(file)){res.writeHead(404);return res.end();}
  res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');
  res.end(fs.readFileSync(path.join(staticDir,file)));
 });
@@ -18,7 +18,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  let browser;
  try{
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   let captured=null,release=null,delay=false,joinRequest=null,dashboardRequest=null;

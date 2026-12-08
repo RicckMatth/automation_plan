@@ -1,8 +1,10 @@
 """Bounded, deterministic workflow compiler; all mutations use engine.simulate."""
 import fnmatch, re, json, urllib.request
+import flow_data
+from copy import deepcopy
 from collections import deque
 
-TYPES = {'trigger','operation','batch','condition','merge','ai','review'}
+TYPES = {'trigger','operation','batch','condition','merge','ai','review'} | flow_data.TYPES
 OPS = {'set','formula','fill_formula','copy','format','sum','consolidate','reconcile','clean','join','dashboard','pdf_transfer'}
 MAX_NODES = 40
 MAX_OPS = 100
@@ -78,9 +80,10 @@ def local_ai(prompt,model,inventory):
     plan=json.loads(data['message']['content'])
     return plan
 
-def compile_graph(graph,inventory,emit=lambda *a:None,check=lambda:None,ai=local_ai):
+def compile_graph(graph,inventory,emit=lambda *a:None,check=lambda:None,ai=local_ai,root=None,preview=False):
     by,inc,out,order,start,end=validate(graph)
     operations=[]; trace=[]; active={}; chosen={}
+    tables={}; data_outputs={}; data_hashes={}
     available=usable(inventory)
     def append(ops,node):
         if not isinstance(ops,list) or not ops or len(operations)+len(ops)>MAX_OPS:
@@ -98,8 +101,14 @@ def compile_graph(graph,inventory,emit=lambda *a:None,check=lambda:None,ai=local
             emit(k,'skipped','Ramo não selecionado.'); continue
         emit(k,'running','Processando etapa...')
         before=len(operations); detail=''
+        incoming=[tables[a] for a,p in inc[k] if a in tables and active.get(a) and (p=='out' or chosen.get(a)==p)]
         try:
-            if typ=='trigger':
+            if typ in flow_data.TYPES:
+                table,ops=flow_data.run(typ,cfg,incoming,root,available,data_hashes,check)
+                tables[k]=table
+                if ops: append(ops,k)
+                detail=str(len(table['rows']))+' linha(s) · '+str(len(table['columns']))+' coluna(s)'
+            elif typ=='trigger':
                 detail=f'{len(available)} arquivo(s) utilizável(is).'
             elif typ=='operation':
                 append(cfg.get('operations'),k)
@@ -129,8 +138,11 @@ def compile_graph(graph,inventory,emit=lambda *a:None,check=lambda:None,ai=local
                 chosen[k]='yes' if passed else 'no'
                 detail='Condição verdadeira.' if passed else 'Condição falsa.'
             elif typ=='merge':
+                table=flow_data.merge(incoming)
+                if table is not None: tables[k]=table
                 detail='Ramos ativos reunidos; cada etapa executada uma única vez.'
             elif typ=='ai':
+                if preview: raise ValueError('Teste de etapa não chama IA. Simule o fluxo para executar o agente local.')
                 plan=ai(cfg.get('prompt'),cfg.get('model'),available)
                 check()
                 if not isinstance(plan,dict) or not plan.get('operations'):
@@ -138,11 +150,41 @@ def compile_graph(graph,inventory,emit=lambda *a:None,check=lambda:None,ai=local
                 append(plan['operations'],k)
             elif typ=='review':
                 detail='Plano preparado para simulação e aprovação.'
+            if typ=='condition' and incoming:
+                tables[k]=flow_data.require_table(incoming)
+            if k in tables: data_outputs[k]=flow_data.summary(tables[k])
             message=detail or f'{len(operations)-before} operação(ões) planejada(s).'
             trace.append({'id':k,'status':'done','message':message,'operations':len(operations)-before})
             emit(k,'done',message)
         except Exception as e:
             emit(k,'error',str(e)); raise ValueError(f'Nó {k}: {e}') from e
     if not active.get(end): raise ValueError('A revisão não foi alcançada.')
-    if not operations: raise ValueError('Nenhuma operação ativa; confira condições e filtros.')
-    return {'operations':operations,'workflow':graph,'trace':trace}
+    if not operations and not preview: raise ValueError('Nenhuma operação ativa; confira condições e filtros.')
+    return {'operations':operations,'workflow':graph,'trace':trace,'data_outputs':data_outputs,'data_hashes':data_hashes}
+
+
+def preview_graph(graph, target):
+    """Only ancestors execute. An unfinished downstream graph does not block testing."""
+    if not isinstance(graph,dict) or not isinstance(graph.get('nodes'),list) or not isinstance(graph.get('edges'),list):
+        raise ValueError('Fluxo inválido.')
+    if len(graph['nodes'])>MAX_NODES or len(graph['edges'])>160: raise ValueError('Fluxo excede os limites.')
+    if not any(n.get('id')==target for n in graph['nodes'] if isinstance(n,dict)): raise ValueError('Etapa não encontrada.')
+    keep={target}
+    for _ in range(MAX_NODES):
+        keep.update(e.get('from') for e in graph['edges'] if isinstance(e,dict) and e.get('to') in keep)
+    g=deepcopy(graph)
+    g['nodes']=[n for n in g['nodes'] if isinstance(n,dict) and n.get('id') in keep]
+    g['edges']=[e for e in g['edges'] if isinstance(e,dict) and e.get('from') in keep and e.get('to') in keep]
+    reviews=[n for n in g['nodes'] if n.get('type')=='review']
+    if not reviews:
+        key='preview_review'
+        while key in keep: key+='x'
+        g['nodes'].append({'id':key,'type':'review','config':{}})
+    else: key=reviews[0]['id']
+    for n in g['nodes']:
+        if n['type']=='review': continue
+        expected=['yes','no'] if n['type']=='condition' else ['out']
+        for port in expected:
+            if not any(e['from']==n['id'] and e.get('port','out')==port for e in g['edges']):
+                g['edges'].append({'from':n['id'],'to':key,'port':port})
+    return g
