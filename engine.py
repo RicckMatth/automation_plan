@@ -204,7 +204,9 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
                 created.add(rel); allowed.add(rel); touched.add(rel)
                 emit('operation_done',step=step)
                 continue
-            s = sheet(book(rel),name)
+            w=book(rel)
+            if 'batch_input_sha256' in op and hashes.get(rel)!=op['batch_input_sha256']:raise ValueError('Arquivo mudou após a prévia do lote: '+rel+'. Prepare novamente.')
+            s = sheet(w,name)
             def one(addr):
                 result=cells(s,addr)
                 if len(result)!=1:

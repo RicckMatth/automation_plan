@@ -9,6 +9,7 @@ import document_ocr
 import document_scanner
 import process_learning
 import smart_mapping
+import batch_automation
 from io import BytesIO
 import json
 from time import sleep
@@ -108,6 +109,12 @@ def action():
     global job
     try:
         d=request.get_json(); op=d.get('action')
+        if op=='batch_inventory':
+            root,items=engine.scan(d['path'])
+            return jsonify(files=items,pdfs=pdf_transfer.inventory(root))
+        if op=='batch_prepare':
+            root,items=engine.scan(d['path'])
+            return jsonify(batch_automation.prepare(root,items,d['spec']))
         if op=='learn_list':return jsonify(procedures=process_learning.listing())
         if op=='learn_detail':return jsonify(process_learning.describe(d['procedure']))
         if op=='learn_delete':

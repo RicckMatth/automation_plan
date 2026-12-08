@@ -32,7 +32,7 @@ def delete(ident):
     with studio_store.db() as c:table(c);c.execute('DELETE FROM learned WHERE id=?',(ident,))
 
 def clean_ops(plan):
-    return [{k:v for k,v in op.items() if k!='workflow_node'} for op in plan['operations']]
+    return [{k:v for k,v in op.items() if k not in ('workflow_node','batch_input_sha256')} for op in plan['operations']]
 
 def graph(name,ops):
     g={'version':1,'name':name,'nodes':[{'id':'start','type':'trigger','label':'Início','x':60,'y':260,'config':{}},{'id':'learned','type':'operation','label':'Procedimento aprendido','x':350,'y':260,'config':{'operations':ops}},{'id':'review','type':'review','label':'Revisão','x':640,'y':260,'config':{}}],'edges':[{'from':'start','to':'learned','port':'out'},{'from':'learned','to':'review','port':'out'}]}

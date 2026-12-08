@@ -27,7 +27,7 @@ function initial(template=false){const a=make('trigger',65,260),b=make(template?
 function invalidate(){$('learnSave').disabled=true;executionState=null;result=null;runId=null;states={};$('showReview').disabled=true;$('approve').checked=false;$('export').disabled=true;}
 function changed(){invalidate();draw();inspector();connections();}
 function reset(g){graph=g;onFlowReset();selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
-function sync(){for(const k of ['learningOpen','scannerOpen','searchableOpen','ocrOpen','scheduleOpen','pdfOpen','dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen','pdfOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
+function sync(){for(const k of ['batchOpen','learningOpen','scannerOpen','searchableOpen','ocrOpen','scheduleOpen','pdfOpen','dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen','pdfOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
 async function api(action,data={},blob=false){const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':token},body:JSON.stringify({action,...data})});if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error||m}catch{}throw Error(m);}return blob?r.blob():r.json();}
 function add(type){if(running||scanning)return;if(graph.nodes.length>=40)return message('Limite de 40 nós.',true);if(['trigger','review'].includes(type)&&graph.nodes.some(n=>n.type===type))return message('Já existe este nó obrigatório.',true);const n=make(type,view[0]+view[2]/2-95,view[1]+view[3]/2-40);n.x=Math.max(-4500,Math.min(4500,n.x));n.y=Math.max(-4500,Math.min(4500,n.y));graph.nodes.push(n);selected=n.id;changed();}
 for(const [type,d] of Object.entries(defs)){const b=el('button',undefined,'tile type-'+type);b.append(el('span',d[2]));const text=el('span',d[0]);text.append(el('small',d[1]));b.append(text);b.onclick=()=>add(type);$('palette').append(b);}
@@ -1031,4 +1031,115 @@ $('cellPickerJump').addEventListener('keydown',e=>{if(e.key==='Enter'){e.prevent
 $('cellPickerConfirm').onclick=()=>{
  const p=cellPicker;if(!p?.chosen||!p.address.isConnected||!pdfMaps.includes(p.mapping)||p.path!==$('path').value.trim()||p.mapping.file!==p.file||p.mapping.sheet!==p.sheet)return;
  p.address.value=p.chosen;p.address.dispatchEvent(new Event('input',{bubbles:true}));$('cellPickerDialog').close();p.address.focus();
+};
+
+let batchMode='direct',batchData={files:[],pdfs:[]},batchRecipes=[],batchRecipeDetail=null,batchPlan=null,batchBusy=false,batchPath='',batchSeq=0;
+const batchRuleKinds=[['set','Preencher / atualizar valor'],['formula','Inserir fórmula'],['fill_formula','Preencher fórmula no intervalo'],['format','Padronizar formatação'],['clean','Limpar / converter dados'],['clear','Limpar conteúdo'],['replace','Substituir texto']];
+function batchInvalidate(){batchPlan=null;$('batchPreviewPanel').hidden=true;$('batchConsent').checked=false;$('batchApply').disabled=true;}
+function batchStatus(t){$('batchStatus').textContent=t;}
+function batchSync(){
+ for(const x of $('batchDialog').querySelectorAll('input,select,button'))if(!['batchClose','batchApply','batchPreview'].includes(x.id))x.disabled=batchBusy;
+ $('batchPreview').disabled=batchBusy||!batchPath||!$('batchSelections').querySelector('input:checked');
+ $('batchApply').disabled=batchBusy||!batchPlan||!$('batchConsent').checked;
+ $('batchFooter').textContent=$('batchSelections').querySelectorAll('input:checked').length+' origem(ns) selecionada(s)'+(batchPlan?' · '+batchPlan.operations+' operações preparadas':'');
+}
+function batchSelectRender(){
+ const box=$('batchSelections');box.replaceChildren();$('batchSelectionTitle').textContent=batchMode==='pdf'?'PDFs de origem':batchMode==='excel'?'Arquivos Excel':'Arquivos e abas';
+ function add(label,file,sheet){const row=el('label',undefined,'batchPick'),ch=el('input');ch.type='checkbox';ch.dataset.file=file;if(sheet!==undefined)ch.dataset.sheet=sheet;row.append(ch,el('span',label));ch.onchange=()=>{batchInvalidate();batchSync();};box.append(row);}
+ if(batchMode==='pdf'){for(const f of batchData.pdfs)add(f.file,f.file);}
+ else for(const f of batchData.files.filter(x=>!x.error)){if(batchMode==='excel')add(f.file,f.file);else for(const s of f.sheets)add(f.file+' / '+s.name,f.file,s.name);}
+ if(!box.children.length)box.append(el('p','Nenhum arquivo compatível.'));batchSync();
+}
+function batchSetMode(mode){
+ if(batchBusy)return;batchMode=mode;batchRecipeDetail=null;batchInvalidate();
+ for(const [k,m] of [['batchModeDirect','direct'],['batchModeExcel','excel'],['batchModePDF','pdf']])$(k).setAttribute('aria-pressed',String(mode===m));
+ $('batchRecipePanel').hidden=mode==='direct';$('batchRulesPanel').hidden=mode!=='direct';$('batchRecipeDetails').replaceChildren();
+ options($('batchRecipe'),[['','Selecione'],...batchRecipes.filter(x=>x.kind===mode).map(x=>[x.id,x.name])]);batchSelectRender();batchStatus('');
+}
+for(const [k,m] of [['batchModeDirect','direct'],['batchModeExcel','excel'],['batchModePDF','pdf']])$(k).onclick=()=>batchSetMode(m);
+$('batchRecipe').onchange=async()=>{
+ batchInvalidate();batchRecipeDetail=null;const id=$('batchRecipe').value,box=$('batchRecipeDetails');box.replaceChildren();if(!id)return;
+ batchBusy=true;batchSync();
+ try{const d=await api('learn_detail',{procedure:id});if(!$('batchDialog').open)return;batchRecipeDetail=d;
+  if(d.kind==='pdf'){
+   box.append(el('p','Cada grupo será anexado após a última linha preenchida. Destinos aprendidos: '+d.targets.map(t=>t.file+'/'+t.sheet).join(' · ')));
+   if(d.roles.length>1){box.append(el('p','Assoc ie os papéis por prefixo do nome. Exemplo: Nota_ e Pagamento_ com o mesmo sufixo 000123.'.replace('Assoc ie','Associe')));
+    for(const role of d.roles){const label=el('label',role.id+' — '+d.rules.filter(r=>r.role===role.id).map(r=>r.field).join(', ')),input=el('input');input.dataset.batchRole=role.id;input.placeholder='Prefixo, ex.: Nota_';input.dataset.help='Prefixo literal do nome sem extensão. O restante do nome deve ser idêntico para todos os documentos de um grupo.';input.oninput=batchInvalidate;label.append(input);box.append(label);}
+   }else box.append(el('p','Cada PDF selecionado será tratado como um novo registro.'));
+  }else box.append(el('p','Receita de '+d.operations+' operações. A estrutura dos novos arquivos deve ser igual à do modelo original. Valores fixos serão repetidos.'));
+ }catch(e){batchStatus(e.message);}finally{batchBusy=false;batchSync();}
+};
+function batchRuleAdd(){
+ if($('batchRules').children.length>=10)return;
+ const box=el('section',undefined,'batchRule'),head=el('div',undefined,'batchSectionHead'),kind=el('select'),remove=el('button','Remover');options(kind,batchRuleKinds);kind.dataset.help='Escolha o tipo de alteração que será repetida em todos os destinos selecionados.';head.append(kind,remove);const fields=el('div',undefined,'batchRuleFields');box.append(head,fields);$('batchRules').append(box);
+ function render(){
+  fields.replaceChildren();const k=kind.value;
+  const add=(label,key,value='',type='text',choices=null,help='')=>{const wrap=el('label',label),input=el(choices?'select':'input');input.dataset.key=key;input.dataset.help=help;if(choices)options(input,choices,value);else{input.type=type;input.value=value;}wrap.append(input);fields.append(wrap);return input;};
+  add(['set','formula','clear'].includes(k)?'Célula':'Intervalo','address',['set','formula','clear'].includes(k)?'B2':'A2:C10','text',null,'Endereço A1 ou intervalo A1:B10. A mesma posição será utilizada em todas as abas.');
+  if(k==='set'){add('Tipo de valor','type','text','text',[['text','Texto (preserva zeros)'],['number','Número'],['boolean','Verdadeiro / falso']]);add('Novo conteúdo','value','','text',null,'Valor literal a gravar em todas as células escolhidas.');}
+  if(['formula','fill_formula'].includes(k))add('Fórmula','formula','=SUM(A2:A10)','text',null,'Comece com =. Use nomes de funções Excel em inglês e referências válidas.');
+  if(k==='format'){add('Fundo','fill','#eeedff','color');add('Cor do texto','font_color','#273149','color');add('Negrito','bold','yes','text',[['yes','Sim'],['no','Não']]);}
+  if(k==='clean')add('Regra','rule','trim','text',[['trim','Remover espaços externos'],['number_ptbr','Converter número pt-BR'],['date_dmy','Converter data DD/MM/AAAA'],['date_iso','Converter data AAAA-MM-DD']]);
+  if(k==='replace'){add('Localizar texto','find');add('Substituir por','replacement');}
+  batchInvalidate();batchSync();
+ }
+ kind.onchange=render;remove.onclick=()=>{box.remove();batchInvalidate();batchSync();};box.dataset.rule='1';box.addEventListener('input',batchInvalidate);render();
+}
+$('batchAddRule').onclick=batchRuleAdd;
+function batchReadRules(){
+ return [...$('batchRules').children].map(box=>{
+  const kind=box.querySelector('select').value,get=k=>box.querySelector('[data-key="'+k+'"]')?.value??'',address=get('address').trim().toUpperCase();
+  if(['set','formula','clear'].includes(kind)&&!pdfCellValid(address))throw Error('Informe uma célula válida, como B2.');
+  if(kind==='clear')return {op:'set',cell:address,value:null};
+  if(kind==='set'){let value=get('value');if(get('type')==='number'){if(!value.trim()||!Number.isFinite(Number(value.replace(',','.'))))throw Error('Informe número sem separador de milhar.');value=Number(value.replace(',','.'));}else if(get('type')==='boolean'){if(!['true','false','verdadeiro','falso'].includes(value.toLowerCase()))throw Error('Informe verdadeiro ou falso.');value=['true','verdadeiro'].includes(value.toLowerCase());}return {op:'set',cell:address,value};}
+  if(kind==='formula')return {op:kind,cell:address,formula:get('formula')};
+  if(kind==='fill_formula')return {op:kind,range:address,formula:get('formula')};
+  if(kind==='format')return {op:kind,range:address,fill:get('fill').slice(1),font_color:get('font_color').slice(1),bold:get('bold')==='yes'};
+  if(kind==='clean')return {op:kind,range:address,rule:get('rule')};
+  return {op:'replace',range:address,find:get('find'),replacement:get('replacement')};
+ });
+}
+async function batchRefresh(){
+ if(batchBusy)return;batchInvalidate();batchPath='';batchData={files:[],pdfs:[]};batchBusy=true;batchSync();
+ const path=$('batchPath').value.trim();$('batchInventoryStatus').textContent='Lendo arquivos…';
+ try{const d=await api('batch_inventory',{path});if(!$('batchDialog').open)return;batchData=d;batchPath=path;batchRecipes=(await api('learn_list')).procedures;$('batchInventoryStatus').textContent=d.files.length+' Excel · '+d.pdfs.length+' PDFs encontrados.';}
+ catch(e){$('batchInventoryStatus').textContent=e.message;}finally{batchBusy=false;batchSetMode(batchMode);}
+}
+$('batchRefresh').onclick=batchRefresh;
+$('batchPath').oninput=()=>{batchPath='';batchData={files:[],pdfs:[]};batchInvalidate();batchSelectRender();};
+$('batchOpen').onclick=async()=>{if(running||scanning||batchBusy||!token)return;batchInvalidate();$('batchPath').value=$('path').value.trim();$('batchDialog').showModal();if(!$('batchRules').children.length)batchRuleAdd();if($('batchPath').value)await batchRefresh();else{batchPath='';batchData={files:[],pdfs:[]};batchSetMode('direct');}};
+$('batchClose').onclick=()=>$('batchDialog').close();
+$('batchDialog').addEventListener('cancel',e=>{if(batchBusy)e.preventDefault();});
+for(const [id,checked] of [['batchSelectAll',true],['batchSelectNone',false]])$(id).onclick=()=>{for(const x of $('batchSelections').querySelectorAll('input'))x.checked=checked;batchInvalidate();batchSync();};
+$('batchChooseFiles').onclick=()=>$('batchFiles').click();$('batchChooseFolder').onclick=()=>$('batchFolder').click();
+async function batchUpload(files){
+ if(batchBusy)return;const list=[...files].filter(f=>/\.(xlsx|pdf)$/i.test(f.name)&&!f.name.startsWith('~$'));
+ if(!list.length)return batchStatus('Selecione arquivos XLSX ou PDF.');
+ if(!confirm('Copiar '+list.length+' arquivo(s) para uma nova pasta no servidor? Use somente dados autorizados. Inclua os destinos Excel no mesmo lote.'))return;
+ batchBusy=true;batchInvalidate();batchSync();$('batchInventoryStatus').textContent='Importando…';
+ try{const form=new FormData();for(const f of list){form.append('files',f);form.append('paths',f.webkitRelativePath||f.name);}const res=await fetch('/api/studio/upload',{method:'POST',headers:{'X-Local-Token':token},body:form}),d=await res.json();if(!res.ok)throw Error(d.error||'Falha no upload.');$('batchPath').value=d.path;batchBusy=false;await batchRefresh();}
+ catch(e){$('batchInventoryStatus').textContent=e.message;}finally{batchBusy=false;batchSync();}
+}
+for(const id of ['batchFiles','batchFolder'])$(id).onchange=async()=>{await batchUpload($(id).files);$(id).value='';};
+$('batchDrop').ondragover=e=>{e.preventDefault();$('batchDrop').classList.add('dragActive');};
+$('batchDrop').ondragleave=()=>$('batchDrop').classList.remove('dragActive');
+$('batchDrop').ondrop=e=>{e.preventDefault();$('batchDrop').classList.remove('dragActive');batchUpload(e.dataTransfer.files);};
+$('batchPreview').onclick=async()=>{
+ if(batchBusy||!batchPath)return;batchInvalidate();let spec;
+ try{const selected=[...$('batchSelections').querySelectorAll('input:checked')];spec={mode:batchMode};
+  if(batchMode==='direct'){spec.targets=selected.map(x=>({file:x.dataset.file,sheet:x.dataset.sheet}));spec.rules=batchReadRules();}
+  else{if(!batchRecipeDetail||!$('batchRecipe').value)throw Error('Escolha o procedimento aprendido.');spec.procedure=$('batchRecipe').value;spec.files=selected.map(x=>x.dataset.file);if(batchMode==='pdf')spec.prefixes=Object.fromEntries([...$('batchRecipeDetails').querySelectorAll('[data-batch-role]')].map(x=>[x.dataset.batchRole,x.value.trim()]));}
+ }catch(e){batchStatus(e.message);return;}
+ batchBusy=true;batchSync();batchStatus('Preparando e simulando o lote…');
+ try{const d=await api('batch_prepare',{path:batchPath,spec});if(!$('batchDialog').open)return;batchPlan=d;$('batchPreviewPanel').hidden=false;
+  const stats=$('batchKPIs');stats.replaceChildren();for(const [v,t] of [[d.documents,'PDFs'],[d.files,'Excel alterados'],[d.operations,'Operações'],[d.changes,'Alterações'],[d.overwrites,'Substituições']]){const card=el('div');card.append(el('strong',String(v)),el('small',t));stats.append(card);}
+  $('batchNotes').replaceChildren(...d.notes.map(n=>el('p',n)));$('batchRecords').replaceChildren(...d.records.map(x=>el('p',x.documents.join(' + ')+' · linhas '+Object.values(x.rows).join(', '))));
+  const table=el('table'),head=el('tr');for(const v of ['Arquivo / aba','Célula','Antes','Depois'])head.append(el('th',v));table.append(head);for(const x of d.preview){const tr=el('tr');for(const v of [x.file+'/'+x.sheet,x.cell,x.before??'(vazio)',x.after??'(vazio)'])tr.append(el('td',String(v)));table.append(tr);}
+  $('batchChanges').replaceChildren(el('p','Mostrando '+d.preview.length+' de '+d.changes+' alterações. A revisão final contém o registro completo.'),table);batchStatus('Prévia pronta. Confira e autorize carregar o fluxo.');$('batchPreviewPanel').scrollIntoView({block:'nearest'});
+ }catch(e){batchStatus('Lote não preparado: '+e.message);}finally{batchBusy=false;batchSync();}
+};
+$('batchConsent').onchange=batchSync;
+$('batchApply').onclick=()=>{
+ if(batchBusy||!batchPlan||!$('batchConsent').checked||!confirm('Substituir o fluxo atual pelo lote preparado?'))return;
+ const g=batchPlan.graph;$('path').value=batchPath;inventory=batchData.files;$('inventoryText').textContent=inventory.length+' arquivo(s) identificado(s).';$('inventory').replaceChildren(...inventory.map(f=>el('div',f.file+' · '+(f.error||f.sheets.map(s=>s.name).join(', ')))));$('batchDialog').close();reset(g);$('fit').click();batchInvalidate();sync();
 };

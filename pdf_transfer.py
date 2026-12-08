@@ -161,7 +161,7 @@ def mapping_check(sheet,cell,source,typ):
 
 def validate(op):
     required={'op','file','sheet','cell','pdf','sha256','backend','selection'}
-    if not isinstance(op,dict) or not required.issubset(op) or set(op)-required-{'workflow_node','expected_header'} or op['op']!='pdf_transfer':raise ValueError('Operação PDF inválida.')
+    if not isinstance(op,dict) or not required.issubset(op) or set(op)-required-{'workflow_node','expected_header','batch_input_sha256'} or op['op']!='pdf_transfer':raise ValueError('Operação PDF inválida.')
     if any(not isinstance(op[k],str) or not op[k] for k in ('file','sheet','cell','pdf','sha256','backend')):raise ValueError('Destino ou fonte inválida.')
     if not re.fullmatch('[0-9a-f]{64}',op['sha256']):raise ValueError('Hash PDF inválido.')
     if not re.fullmatch(r'[A-Za-z]{1,3}[1-9][0-9]{0,6}',op['cell']):raise ValueError('Selecione uma célula de destino.')
