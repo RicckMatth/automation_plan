@@ -166,3 +166,5 @@ Seletor visual de célula disponível nas regras de valor/fórmula/limpeza de co
 
 ### 2.0 — Workspace guiado (primeira entrega)
 Início por objetivos, alternância Modo guiado/avançado, assistentes de etapas para lote, limpeza, cruzamento, dashboard, OCR, scanner, IA, biblioteca e agendamento; PDF → Excel mantém o wizard existente e Smart Mapping. Linguagem simplificada e visual neutro. O lote exige endereço explícito, não sugere intervalos genéricos, e bloqueia por padrão substituição de dados existentes (exceto limpeza intencional); autorização separada permite atualizar. Prévia inclui resultado calculado quando disponível e destaca células originais modificadas. O editor, revisão e exportação existentes continuam disponíveis. Sem alterações nos motores OCR ou contratos das demais ferramentas.
+
+Fluxo guiado do lote validado por teste de navegador: escolha da tarefa, seleção obrigatória de arquivos, regras sem endereço padrão, prévia e retorno à etapa anterior sem perder dados. A proteção bloqueia fórmulas que substituiriam células preenchidas sem autorização.

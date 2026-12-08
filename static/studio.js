@@ -508,7 +508,7 @@ function dashboardSource(initial={}){
  remove.onclick=()=>{if($('dashboardSources').children.length<=1||dashboardBusy)return;section.remove();dashboardReset();dashboardLock(false);};
  $('dashboardSources').append(section);
 }
-function dashboardLock(b){dashboardBusy=b;for(const x of $('dashboardDialog').querySelectorAll('input,select,button'))if(x.id!=='dashboardClose')x.disabled=b;
+function dashboardLock(b){dashboardBusy=b;for(const x of $('dashboardDialog').querySelectorAll('input,select,button'))if(x.id!=='dashboardClose'&&!x.classList.contains('guidedNavigation'))x.disabled=b;
  $('dashboardAdd').disabled=b||$('dashboardSources').children.length>=4;$('dashboardApply').disabled=b||!dashboardProposal;}
 $('dashboardOpen').onclick=()=>{if(running||scanning||dashboardBusy)return;if(!inventory.some(x=>!x.error&&x.sheets?.length)){alert('Inventarie a pasta primeiro.');return;}$('dashboardSources').replaceChildren();dashboardSource();dashboardReset();dashboardLock(false);$('dashboardDialog').showModal();};
 $('dashboardClose').onclick=()=>$('dashboardDialog').close();
@@ -1040,7 +1040,7 @@ const batchRuleKinds=[['set','Preencher / atualizar valor'],['formula','Inserir 
 function batchInvalidate(){batchPlan=null;$('batchPreviewPanel').hidden=true;$('batchConsent').checked=false;$('batchApply').disabled=true;}
 function batchStatus(t){$('batchStatus').textContent=t;}
 function batchSync(){
- for(const x of $('batchDialog').querySelectorAll('input,select,button'))if(!['batchClose','batchApply','batchPreview'].includes(x.id))x.disabled=batchBusy;
+ for(const x of $('batchDialog').querySelectorAll('input,select,button'))if(!['batchClose','batchApply','batchPreview'].includes(x.id)&&!x.classList.contains('guidedNavigation'))x.disabled=batchBusy;
  $('batchPreview').disabled=batchBusy||!batchPath||!$('batchSelections').querySelector('input:checked');
  $('batchClose').disabled=batchBusy;
  $('batchApply').disabled=batchBusy||!batchPlan||!$('batchConsent').checked;
@@ -1077,6 +1077,7 @@ function batchRuleAdd(){
  const box=el('section',undefined,'batchRule'),head=el('div',undefined,'batchSectionHead'),kind=el('select'),remove=el('button','Remover');options(kind,batchRuleKinds);kind.dataset.help='Escolha o tipo de alteração que será repetida em todos os destinos selecionados.';head.append(kind,remove);const fields=el('div',undefined,'batchRuleFields');box.append(head,fields);$('batchRules').append(box);
  function render(){
   fields.replaceChildren();const k=kind.value;
+  const examples={set:'Exemplo: escrever Resultado líquido em D1, em todas as planilhas.',formula:'Exemplo: colocar =B2-C2 em D2 para calcular receita menos despesa.',fill_formula:'Exemplo: D2:D13 com =B2-C2. Apenas a coluna D recebe fórmulas; B e C são lidas, não alteradas.',format:'Exemplo: A1:D1 muda somente a aparência dos quatro cabeçalhos.',clean:'Exemplo: converter valores escritos como texto na coluna B. Não inclua identificadores ou cabeçalhos.',clear:'Remove o valor da célula indicada. Exige autorização para alterar conteúdo existente.',replace:'Troca texto literal nas células do intervalo, sem alterar fórmulas. Use uma regra isolada.'};fields.append(el('p',examples[k],'batchRuleExample'));
   const add=(label,key,value='',type='text',choices=null,help='')=>{const wrap=el('label',label),input=el(choices?'select':'input');input.dataset.key=key;input.dataset.help=help;if(choices)options(input,choices,value);else{input.type=type;input.value=value;}wrap.append(input);fields.append(wrap);return input;};
   const address=add(['set','formula','clear'].includes(k)?'Célula':'Intervalo','address','','text',null,'Endereço A1 ou intervalo A1:B10. A mesma posição será utilizada em todas as abas.');
   address.placeholder=['set','formula','clear'].includes(k)?'Ex.: D1':'Ex.: D2:D13';
@@ -1200,7 +1201,7 @@ function openBatchCell(address){
   {id:'batchDialog',parts:[
    {title:'Escolha o que fazer',desc:'Selecione uma das três tarefas. Você poderá voltar sem perder as regras.',start:'.batchModes',end:'.batchModes',check:()=>true},
    {title:'Escolha os arquivos',desc:'Importe ou leia uma pasta e marque somente os arquivos que deseja processar.',start:'#batchDrop',end:'#batchInventoryStatus',extra:['.batchSection'],check:()=>!!batchPath&&!!$('batchSelections').querySelector('input:checked')},
-   {title:'Defina o que vai mudar',desc:'Escolha uma automação salva ou adicione regras. Informe o endereço exato; A2 é coluna A, linha 2. Deixe a proteção contra substituições ligada.',start:'#batchRecipePanel',end:'#batchOverwriteLabel',exclude:['.batchSection'],check:()=>false,action:'batchPreview'},
+   {title:'Defina o que vai mudar',desc:'Escolha uma automação salva ou adicione regras. Informe o endereço exato; A2 é coluna A, linha 2. Deixe a proteção contra substituições ligada.',start:'#batchRecipePanel',end:'#batchOverwriteLabel',exclude:['.batchSection'],check:()=>false,action:'batchPreview',ready:()=>!!batchPlan},
    {title:'Confira antes de executar',desc:'Veja os valores anteriores, os novos resultados e os arquivos selecionados. Autorize apenas se estiver tudo correto.',start:'#batchPreviewPanel',end:'#batchPreviewPanel',check:()=>false,final:'batchApply',ready:()=>!!batchPlan}],busy:()=>batchBusy,status:'batchStatus'},
   {id:'qualityDialog',parts:[
    {title:'Escolha os dados',desc:'Escolha a planilha, a aba e a coluna que precisa de correção. B2:B100 significa coluna B, linhas 2 a 100.',start:'.qualityFields',end:'.qualityFields',check:()=>!!$('qualityRange').value.trim()},
@@ -1222,8 +1223,8 @@ function openBatchCell(address){
    {title:'Monte e exporte o PDF',desc:'Confira a ordem das páginas. Volte para abrir outra página ou exporte a cópia tratada.',start:'.scannerQueue',end:'.scannerQueue',check:()=>false}],busy:()=>scanBusy},
   {id:'aiBuilder',parts:[
    {title:'Escolha o serviço de IA',desc:'Selecione o provedor e o modelo. A chave pode estar configurada no servidor; não precisa ser digitada novamente.',start:'.aiCols',end:'#copilotStatus',check:()=>!!$('aiModel').value.trim()},
-   {title:'Explique a tarefa e autorize o envio',desc:'Descreva o resultado que deseja. Só envie dados que você tem autorização para compartilhar.',start:'#aiPrompt',end:'#aiConsent',check:()=>false,action:'aiGenerate',ready:()=>!$('aiApply').disabled},
-   {title:'Confira a proposta da IA',desc:'O fluxo ainda é editável. Confira a proposta antes de carregar e simular.',start:'#aiStatus',end:'#aiProposal',check:()=>false,final:'aiApply'}]},
+   {title:'Explique a tarefa e autorize o envio',desc:'Descreva o resultado que deseja. Só envie dados que você tem autorização para compartilhar.',start:'#aiPrompt',end:'#aiStatus',check:()=>false,action:'aiGenerate',ready:()=>!$('aiApply').disabled},
+   {title:'Confira a proposta da IA',desc:'O fluxo ainda é editável. Confira a proposta antes de carregar e simular.',start:'#aiProposal',end:'#aiProposal',check:()=>false,final:'aiApply'}],busy:()=>aiBusy},
   {id:'libraryDialog',parts:[
    {title:'Salvar ou abrir automação',desc:'Dê um nome ao projeto para guardar o fluxo ou abra uma cópia já salva.',start:'.modalGuide + p',end:'#libraryItems',check:()=>true},
    {title:'Consultar histórico',desc:'Veja as execuções anteriores registradas neste ambiente.',start:'#historyItems',end:'#historyItems',check:()=>false}]},
@@ -1240,6 +1241,7 @@ function openBatchCell(address){
   // Resolve all ranges before moving any element.
   const lists=config.parts.map(part=>{const a=directNode(part.start),z=directNode(part.end);if(!a||!z)throw Error('Etapa ausente: '+config.id+' '+part.start);let nodes=children.slice(children.indexOf(a),children.indexOf(z)+1);
    for(const x of part.extra||[]){const n=directNode(x);if(n&&!nodes.includes(n))nodes.push(n);}
+   for(const n of [...nodes])if(n.nextElementSibling?.classList.contains('modalHelpIcon')&&!nodes.includes(n.nextElementSibling))nodes.push(n.nextElementSibling);
    for(const x of part.exclude||[]){const n=directNode(x);nodes=nodes.filter(y=>y!==n);}
    return nodes;});
   let stage=0,wasOpen=false,previousReady=false;
@@ -1252,8 +1254,10 @@ function openBatchCell(address){
   // Any remaining explanatory text stays available in the original body, but not in guided screens.
   for(const n of children)if(!picked.has(n)&&n!==guide&&n.id!==config.status)n.classList.add('guidedExtra');
   if(guide)guide.classList.add('guidedExtra');
+  if(config.id==='qualityDialog'||config.id==='joinDialog'||config.id==='dashboardDialog'){const warning=children.find(n=>n.tagName==='P'&&!n.id);if(warning){warning.classList.remove('guidedExtra');sections[sections.length-1].insertBefore(warning,sections[sections.length-1].children[1]||null);}}
+  if(config.status){const status=$(config.status);body.append(status);status.classList.remove('guidedExtra');}
   dialog.querySelector('.dialoghead').after(top);body.before(aside);
-  foot.append(back,note,next);dialog.append(foot);dialog.classList.add('guidedDialog');
+  back.classList.add('guidedNavigation');next.classList.add('guidedNavigation');foot.append(back,note,next);dialog.append(foot);dialog.classList.add('guidedDialog');
   function busy(){return !!config.busy?.();}
   function render(){
    if(!guided){for(const s of sections)s.classList.remove('guidedInactive');for(const n of dialog.querySelectorAll('.guidedActionHidden'))n.classList.remove('guidedActionHidden');return;}
@@ -1262,20 +1266,21 @@ function openBatchCell(address){
    [...top.children].forEach((n,i)=>{n.classList.toggle('current',i===stage);n.classList.toggle('complete',i<stage);if(i===stage)n.setAttribute('aria-current','step');else n.removeAttribute('aria-current');});
    for(const p of config.parts)for(const key of ['action','final'])if(p[key])$(p[key]).classList.toggle('guidedActionHidden',p!==part);
    back.disabled=stage===0||busy();
-   next.hidden=stage===sections.length-1||!!part.action;
+   next.hidden=stage===sections.length-1||!!part.action&&!part.ready?.();
    next.disabled=busy()||!(part.check?.()||part.ready?.());
-   note.textContent=busy()?'Processando…':stage===sections.length-1?'Confira as informações e use a ação disponível.':part.action?'Use o botão de conferência para prosseguir.':'Preencha as informações desta etapa para continuar.';
-   aside.textContent='Passo '+(stage+1)+' de '+sections.length+' · '+(batchPath&&config.id==='batchDialog'?$('batchFooter').textContent:'Seus arquivos originais não serão alterados.');
+   const n=busy()?'Processando…':stage===sections.length-1?'Confira as informações e use a ação disponível.':part.action?'Use o botão de conferência para prosseguir.':'Preencha as informações desta etapa para continuar.';
+   if(note.textContent!==n)note.textContent=n;
+   const a='Passo '+(stage+1)+' de '+sections.length+' · '+(batchPath&&config.id==='batchDialog'?$('batchFooter').textContent:'Seus arquivos originais não serão alterados.');if(aside.textContent!==a)aside.textContent=a;
   }
-  function go(i){stage=Math.max(0,Math.min(sections.length-1,i));body.scrollTop=0;render();}
+  function go(i){stage=Math.max(0,Math.min(sections.length-1,i));previousReady=!!config.parts[stage].ready?.();body.scrollTop=0;render();}
   back.onclick=()=>go(stage-1);next.onclick=()=>{const p=config.parts[stage];if(!busy()&&(p.check?.()||p.ready?.()))go(stage+1);};
-  controllers.push(()=>{const open=dialog.open;if(open&&!wasOpen){stage=0;previousReady=false;}wasOpen=open;if(!open)return;const part=config.parts[stage],ready=!!part.ready?.();if(guided&&ready&&!previousReady&&stage<sections.length-1&&!busy()){go(stage+1);previousReady=false;}else{previousReady=ready;render();}});
+  controllers.push(()=>{const open=dialog.open;if(open&&!wasOpen){stage=0;previousReady=!!config.parts[0].ready?.();}wasOpen=open;if(!open)return;const part=config.parts[stage],ready=!!part.ready?.();if(guided&&ready&&!previousReady&&stage<sections.length-1&&!busy()){go(stage+1);}else{previousReady=ready;render();}});
  }
  // The original PDF wizard already enforces document/fields/destinations. Its
  // final button remains gated by the Smart Mapping preflight.
  document.addEventListener('input',()=>controllers.forEach(fn=>fn()),true);
  document.addEventListener('change',()=>controllers.forEach(fn=>fn()),true);
  // Poll only while a dialog is open; existing async handlers own the result state.
- setInterval(()=>{if(document.querySelector('dialog[open]'))controllers.forEach(fn=>fn());else controllers.forEach(fn=>fn());},180);
+ setInterval(()=>controllers.forEach(fn=>fn()),180);
  setMode(true);
 })();
