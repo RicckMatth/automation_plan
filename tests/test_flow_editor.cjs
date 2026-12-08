@@ -1,0 +1,14 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const src=fs.readFileSync('static/flow-editor.js','utf8');
+const start=src.indexOf('function structural(g)');
+const end=src.indexOf('function warnings()',start);
+const ctx={ports:n=>n.type==='review'?[]:n.type==='condition'?['yes','no']:['out']};
+vm.createContext(ctx);vm.runInContext(src.slice(start,end),ctx);
+const g=()=>({nodes:[{id:'s',label:'Início',type:'trigger'},{id:'a',label:'Ação',type:'operation'},{id:'r',label:'Revisão',type:'review'}],edges:[{from:'s',to:'a',port:'out'},{from:'a',to:'r',port:'out'}]});
+test('valid path and missing link',()=>{let x=g();assert.equal(ctx.structural(x).length,0);x.edges.pop();assert.ok(ctx.structural(x).length);});
+test('duplicate link and cycle rejected',()=>{let x=g();x.edges.push({...x.edges[0]});assert.ok(ctx.structural(x).length);x=g();x.nodes.push({id:'b',label:'B',type:'operation'});x.edges.push({from:'a',to:'b',port:'out'},{from:'b',to:'a',port:'out'});assert.ok(ctx.structural(x).some(v=>v.includes('ciclo')));});
+test('condition requires both outputs',()=>{let x=g();x.nodes[1].type='condition';x.edges[1].port='yes';assert.ok(ctx.structural(x).some(v=>v.includes('Sim e Não')));x.edges.push({from:'a',to:'r',port:'no'});assert.equal(ctx.structural(x).length,0);});
+test('script parses and is loaded after studio',()=>{new vm.Script(src);const h=fs.readFileSync('static/studio.html','utf8');assert.ok(h.indexOf('studio.js?v=')<h.indexOf('flow-editor.js?v='));assert.ok(h.includes('flow-editor.css?v='));});
