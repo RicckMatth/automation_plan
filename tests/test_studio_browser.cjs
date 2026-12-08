@@ -24,6 +24,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   let captured=null,release=null,delay=false,joinRequest=null,dashboardRequest=null;
   await page.route('**/api/studio',async route=>{
    const d=route.request().postDataJSON();
+   if(d.action==='batch_inventory'&&d.path==='/sem-pdf')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]}],pdfs:[]}});
    if(d.action==='batch_inventory')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]},{file:'b.xlsx',sheets:[{name:'Pagamentos',rows:3,columns:2}]}],pdfs:[{file:'nota.pdf'},{file:'pagamento.pdf'}]}});
    if(d.action==='batch_prepare'){
     assert.equal(d.spec.mode,'direct');assert.equal(d.spec.targets.length,2);assert.equal(d.spec.rules[0].cell,'B2');assert.equal(d.spec.rules[0].value,'teste');
@@ -69,6 +70,15 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('sourceWizard').waitFor({state:'visible'});assert.equal(await loc('sourceContinue').isDisabled(),true);
   await loc('sourcePath').fill('/demo');await loc('sourceRead').click();await page.waitForFunction(()=>!document.getElementById('sourceContinue').disabled);
   await loc('sourceContinue').click();await loc('joinDialog').waitFor({state:'visible'});assert.equal(await loc('joinLeftFile').inputValue(),'a.xlsx');await loc('joinClose').click();
+  await loc('guideTasks').getByRole('button',{name:/Transferir PDF para Excel/}).click();
+  await loc('sourceWizard').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('sourceRead').disabled);
+  await loc('sourcePath').fill('/sem-pdf');await loc('sourceRead').click();
+  await page.waitForFunction(()=>document.getElementById('sourceStatus').textContent.includes('Falta um PDF'));
+  assert.equal(await loc('sourceContinue').isDisabled(),true);
+  await page.route('**/api/studio/upload',async route=>{assert.match(route.request().postDataBuffer().toString('latin1'),/name="files"/);return route.fulfill({json:{path:'/demo',files:[]}});});
+  await loc('sourceFiles').setInputFiles([{name:'a.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('fixture')},{name:'nota.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 fixture')}]);
+  await page.waitForFunction(()=>!document.getElementById('sourceContinue').disabled);
+  await loc('sourceContinue').click();await loc('pdfDialog').waitFor({state:'visible'});await loc('pdfClose').click();
   await loc('guideEditor').click();
   assert.equal(await loc('sectionLibrary').evaluate(e=>e.open),false);
   assert.equal(await loc('sectionSource').evaluate(e=>e.open),true);

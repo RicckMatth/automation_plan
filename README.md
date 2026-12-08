@@ -171,3 +171,5 @@ Fluxo guiado do lote validado por teste de navegador: escolha da tarefa, seleç�
 
 ### 2.0.1 — Entrada assistida de arquivos
 Tarefas que dependem de arquivos abrem um modal de seleção/importação antes de configurar a operação. Aceita seleção múltipla, pasta do computador, arrastar arquivos ou caminho no servidor; verifica XLSX válidos e exige PDF para transferência. Ao continuar, abre a tarefa originalmente escolhida sem passar pelo editor. Modo avançado mantém atalhos quando há inventário válido, exceto PDF que confere as duas origens. Automações salvas, exploração de dados e salvar procedimento recebem etapas guiadas. O OCR e scanner mantêm importação individual própria; lote mantém seu assistente de importação. Teste de navegador cobre entrada sem pasta e retomada da tarefa.
+
+A revisão final também separa conferência e aprovação/exportação. A abertura dos assistentes sincroniza o passo antes da exibição, evitando que o conteúdo de todas as etapas apareça durante a inicialização. Testes de navegador incluem pasta sem PDF, envio de arquivos e abertura da tarefa após importação (API simulada no Chromium).

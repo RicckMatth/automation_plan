@@ -1297,6 +1297,9 @@ function openBatchCell(address){
    {title:'Escolha o serviço de IA',desc:'Selecione o provedor e o modelo. A chave pode estar configurada no servidor; não precisa ser digitada novamente.',start:'.aiCols',end:'#copilotStatus',check:()=>!!$('aiModel').value.trim()},
    {title:'Explique a tarefa e autorize o envio',desc:'Descreva o resultado que deseja. Só envie dados que você tem autorização para compartilhar.',start:'#aiPrompt',end:'#aiStatus',check:()=>false,action:'aiGenerate',ready:()=>!$('aiApply').disabled},
    {title:'Confira a proposta da IA',desc:'O fluxo ainda é editável. Confira a proposta antes de carregar e simular.',start:'#aiProposal',end:'#aiProposal',check:()=>false,final:'aiApply'}],busy:()=>aiBusy},
+  {id:'review',body:'.modalReviewBody',parts:[
+   {title:'Confira o que mudou',desc:'Compare valores anteriores e novos. Abra a visualização das planilhas e a verificação técnica se precisar de mais detalhes.',start:'.reviewtools',end:'#livePreview',check:()=>!!result},
+   {title:'Aprove e baixe as cópias',desc:'Se os resultados estiverem corretos, marque a aprovação e baixe o ZIP. Depois, você poderá salvar as regras como uma automação reutilizável.',start:'#reviewFinalGuide',end:'#reviewFinalGuide',check:()=>false}],reviewFooter:true,busy:()=>running||result?.ai_status==='running'},
   {id:'learningDialog',parts:[
    {title:'Escolha uma automação salva',desc:'Selecione Usar ao lado da tarefa que deseja repetir. Se não houver automações, execute e exporte uma tarefa primeiro.',start:'#learningList',end:'#learningList',check:()=>false,ready:()=>!!learnChoice},
    {title:'Escolha os novos dados',desc:'Para PDF, associe cada documento ao papel aprendido e informe a linha vazia do Excel. Para Excel, confira os arquivos exigidos.',start:'#learningConfig',end:'#learningConfig',check:()=>false}],busy:()=>learnBusy},
@@ -1315,7 +1318,7 @@ function openBatchCell(address){
  ];
  const controllers=[];
  for(const config of configs){
-  const dialog=$(config.id),body=dialog.querySelector('.aiBody'),guide=body.querySelector('.modalGuide');
+  const dialog=$(config.id),body=dialog.querySelector(config.body||'.aiBody'),guide=body.querySelector('.modalGuide');
   const top=el('div',undefined,'guidedSteps'),aside=el('div',undefined,'guidedContext'),foot=el('div',undefined,'guidedFooter'),back=el('button','Voltar'),next=el('button','Continuar','primary'),note=el('p','','guidedNote');
   const children=[...body.children],picked=new Set(),sections=[];
   const directNode=selector=>{let x=body.querySelector(selector);if(!x)return null;while(x.parentElement!==body)x=x.parentElement;return x;};
@@ -1341,8 +1344,8 @@ function openBatchCell(address){
   back.classList.add('guidedNavigation');next.classList.add('guidedNavigation');foot.append(back,note,next);dialog.append(foot);dialog.classList.add('guidedDialog');
   function busy(){return !!config.busy?.();}
   function render(){
-   if(!guided){for(const s of sections)s.classList.remove('guidedInactive');for(const n of dialog.querySelectorAll('.guidedActionHidden'))n.classList.remove('guidedActionHidden');return;}
-   const part=config.parts[stage];
+   if(!guided){delete dialog.dataset.guideStage;for(const s of sections)s.classList.remove('guidedInactive');for(const n of dialog.querySelectorAll('.guidedActionHidden'))n.classList.remove('guidedActionHidden');return;}
+   const part=config.parts[stage];dialog.dataset.guideStage=String(stage);
    sections.forEach((s,i)=>s.classList.toggle('guidedInactive',i!==stage));
    [...top.children].forEach((n,i)=>{n.classList.toggle('current',i===stage);n.classList.toggle('complete',i<stage);if(i===stage)n.setAttribute('aria-current','step');else n.removeAttribute('aria-current');});
    for(const p of config.parts)for(const key of ['action','final'])if(p[key])$(p[key]).classList.toggle('guidedActionHidden',p!==part);
@@ -1355,7 +1358,11 @@ function openBatchCell(address){
   }
   function go(i){stage=Math.max(0,Math.min(sections.length-1,i));previousReady=!!config.parts[stage].ready?.();body.scrollTop=0;render();}
   back.onclick=()=>go(stage-1);next.onclick=()=>{const p=config.parts[stage];if(!busy()&&(p.check?.()||p.ready?.()))go(stage+1);};
-  controllers.push(()=>{const open=dialog.open;if(open&&!wasOpen){stage=0;previousReady=!!config.parts[0].ready?.();}wasOpen=open;if(!open)return;const part=config.parts[stage],ready=!!part.ready?.();if(guided&&ready&&!previousReady&&stage<sections.length-1&&!busy()){go(stage+1);}else{previousReady=ready;render();}});
+  const update=()=>{const open=dialog.open;if(open&&!wasOpen){stage=0;previousReady=!!config.parts[0].ready?.();}wasOpen=open;if(!open)return;const part=config.parts[stage],ready=!!part.ready?.();if(guided&&ready&&!previousReady&&stage<sections.length-1&&!busy()){go(stage+1);}else{previousReady=ready;render();}};
+  controllers.push(update);
+  new MutationObserver(update).observe(dialog,{attributes:true,attributeFilter:['open']});
+  dialog.addEventListener('close',()=>{wasOpen=false;stage=0;previousReady=false;});
+  const nativeShow=dialog.showModal.bind(dialog);dialog.showModal=()=>{stage=0;wasOpen=false;previousReady=false;render();nativeShow();update();};
  }
  // The original PDF wizard already enforces document/fields/destinations. Its
  // final button remains gated by the Smart Mapping preflight.
