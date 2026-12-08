@@ -37,8 +37,10 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
     assert.equal(d.file,'a.xlsx');assert.equal(d.sheet,'Dados');
     const cols=['A','B'];return route.fulfill({json:{row:d.row,col:d.col,columns:cols,used_rows:1,used_columns:2,rows:[{number:d.row,cells:cols.map((x,i)=>({address:x+d.row,text:d.row===1?'Cabeçalho':'',occupied:d.row===1,merged:false}))},{number:d.row+1,cells:cols.map(x=>({address:x+(d.row+1),text:'',occupied:false,merged:false}))}]}});
    }
-   if(d.action==='pdf_preflight')return route.fulfill({json:{rows:d.operations.map(o=>({pdf:o.pdf,file:o.file,sheet:o.sheet,cell:o.cell,value:o.selection.value,field:'nota',header:'Nota',status:'matched',errors:[],warnings:[]})),documents:1,files:1,blocked:0,review:0}});
-   if(d.action==='pdf_list')return route.fulfill({json:{files:[{file:'nota.pdf',bytes:100}]}});
+   if(d.action==='pdf_suggest'){assert.equal(d.file,'b.xlsx');assert.equal(d.sheet,'Pagamentos');assert.equal(d.row,3);return route.fulfill({json:{suggestions:d.fields.map(f=>({cell:'A3',header:'Valor pago',type:'money'}))}});}
+   if(d.action==='pdf_preflight')return route.fulfill({json:{rows:d.operations.map(o=>({pdf:o.pdf,file:o.file,sheet:o.sheet,cell:o.cell,value:o.selection.value,field:o.pdf==='nota.pdf'?'nota':'valor_pago',header:o.pdf==='nota.pdf'?'Nota':'Valor pago',status:'matched',errors:[],warnings:[]})),documents:new Set(d.operations.map(o=>o.pdf)).size,files:new Set(d.operations.map(o=>o.file)).size,blocked:0,review:0}});
+   if(d.action==='pdf_list')return route.fulfill({json:{files:[{file:'nota.pdf',bytes:100},{file:'pagamento.pdf',bytes:100}]}});
+   if(d.action==='pdf_analyze'&&d.file==='pagamento.pdf')return route.fulfill({json:{file:d.file,sha256:'b'.repeat(64),pages:[{page:1,method:'pypdf',lines:[{line:1,text:'Valor pago: R$ 300,00'}]}],fields:[{field:'valor_pago',page:1,line:1,value:'R$ 300,00',evidence:'Valor pago: R$ 300,00',method:'pypdf'}]}});
    if(d.action==='pdf_analyze')return route.fulfill({json:{file:'nota.pdf',sha256:'a'.repeat(64),pages:[{page:1,method:'pypdf',lines:[{line:1,text:'Numero da nota: 000123'}]}],fields:[{field:'nota',page:1,line:1,value:'000123',evidence:'Numero da nota: 000123',method:'pypdf'}]}});
    if(d.action==='discover')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{sheet:'Dados',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Código'},{column:'B',label:'Período'}]}]}]},{file:'b.xlsx',sheets:[{sheet:'Pagamentos',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Período'},{column:'B',label:'Código'}]}]}]}]}});
    if(d.action==='dashboard_preview'){dashboardRequest=d.operation;return route.fulfill({json:{series:[{label:d.operation.series[0].label,total:2100,records:2}],rows:[{group:'2026-01',values:[1900]},{group:'2026-02',values:[200]}],difference:null,chart:d.operation.chart,scope:'Dados originais'}});}
@@ -127,7 +129,16 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('pdfBack').click();assert.match(await loc('pdfFields').innerText(),/1 destino/);
   await loc('pdfNext').click();assert.equal(await mapping.locator('input').inputValue(),'A2');
   await page.setViewportSize({width:390,height:844});assert.equal(await loc('pdfApply').isVisible(),true);assert.equal(await loc('pdfDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);await page.setViewportSize({width:1440,height:900});
-  await loc('pdfCheck').click();await page.waitForFunction(()=>!document.getElementById('pdfApply').disabled);await loc('pdfApply').click();assert.equal(await loc('title').inputValue(),'Transferência PDF → Excel');
+  await loc('pdfCheck').click();await page.waitForFunction(()=>!document.getElementById('pdfApply').disabled);
+  await loc('pdfStepDocument').click();await loc('pdfFile').selectOption('pagamento.pdf');await loc('pdfAnalyze').click();
+  await loc('pdfSelectAll').waitFor({state:'visible'});await loc('pdfSelectAll').click();await loc('pdfNext').click();
+  assert.equal(await loc('pdfMappings').locator('section.pdfMap').count(),2);
+  await loc('pdfSuggestDoc').selectOption('pagamento.pdf');await loc('pdfSuggestFile').selectOption('b.xlsx');await loc('pdfSuggestSheet').selectOption('Pagamentos');await loc('pdfSuggestRow').fill('3');await loc('pdfSuggest').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#pdfMappings .pdfMap input')[1].value==='A3');
+  assert.equal(await loc('pdfApply').isDisabled(),true);
+  await loc('pdfCheck').click();await page.waitForFunction(()=>!document.getElementById('pdfApply').disabled);
+  assert.match(await loc('pdfCheckSummary').innerText(),/2 PDF\(s\) · 2 Excel · 2 transferências/);
+  await loc('pdfApply').click();assert.equal(await loc('title').inputValue(),'Transferência PDF → Excel');
   await loc('dashboardOpen').click();
   const source=loc('dashboardSources').locator('section').first();
   await source.locator('[data-key=label]').fill('Previsto');

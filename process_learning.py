@@ -86,6 +86,8 @@ def pdf_recipe(root,ops):
             destinations.add((target,a))
             if op['file'] not in books:books[op['file']]=engine.load(engine.within(root,op['file']))
             s=engine.sheet(books[op['file']],op['sheet'])
+            semantic=pdf_transfer.mapping_check(s,s.cell(b,a),{'field':field},selection['type'])
+            if semantic['errors']:raise ValueError('Aprendizagem bloqueada: '+ ' '.join(semantic['errors']))
             rules.append({'role':roles[key],'field':field,'type':selection['type'],'file':op['file'],'sheet':op['sheet'],'column':get_column_letter(a),'header':header(s,a)})
         if len({r['file'] for r in rules})>2:raise ValueError('Use até dois arquivos Excel.')
         return {'kind':'pdf','rules':rules,'roles':[{'id':role,'backend':key[1]} for key,role in roles.items()],'targets':[{'file':f,'sheet':s,'id':str(i),'example_row':row} for i,((f,s),row) in enumerate(targets.items())]}

@@ -165,3 +165,9 @@ dialog [hidden]{display:none!important}
 .smartMappingPanel{padding:14px;margin:0 0 16px;border:1px solid var(--line);border-radius:12px;background:#f8f9fc}.smartMappingPanel h3{margin:0}.smartMappingPanel p{font-size:12px;color:var(--muted)}.smartMappingInputs{display:grid;grid-template-columns:1fr 1.2fr 1fr .5fr;gap:10px}.pdfDocuments{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:12px 0;background:#f8f9fc}.pdfDocuments p{margin:5px 0;font-size:12px}.pdfFieldActions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #pdfCheckPanel{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:14px}.smart-blocked td{background:#fff1ef;color:#9b2e29}.smart-review td{background:#fff8e9}.smart-matched td:last-child{color:#187a55}#pdfCheckTable td{overflow-wrap:anywhere;max-width:260px}
 @media(max-width:750px){.smartMappingInputs{grid-template-columns:1fr 1fr}.pdfMapControls .pdfCellPick{min-width:34px;width:34px}}
+
+.pdfMapControls>.pdfCellChooser{align-items:flex-end;margin:8px 0 5px;gap:5px}
+.pdfMapControls>.pdfCellChooser>label{margin:0;min-width:0;flex:1}
+.pdfMapControls>.pdfCellChooser input{margin-top:5px!important;height:38px}
+.pdfMapControls>.pdfCellChooser>.pdfCellPick{align-self:flex-end;margin:0;height:38px}
+#pdfMappingDocuments{margin-top:0}

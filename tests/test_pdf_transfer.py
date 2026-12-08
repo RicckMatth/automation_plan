@@ -56,3 +56,17 @@ class PDFTransferTests(unittest.TestCase):
         self.assertEqual(d['blocked'],1)
         self.assertEqual(d['rows'][0]['status'],'matched')
         self.assertEqual(d['rows'][1]['header'],'CNPJ')
+
+    def test_ten_transfers_two_sources(self):
+        import smart_mapping
+        ops=[self.op(f,c,typ) for f,c,typ in [('nota','A3','text'),('fornecedor','B3','text'),('cnpj','C3','text'),('data_emissao','D3','date'),('valor_total','E3','money'),('empenho','F3','text')]]
+        d=pdf_transfer.analyze(self.root,'Pagamento_000123.pdf','pypdf')
+        for key,cell,typ in [('nota','A3','text'),('data_pagamento','B3','date'),('valor_pago','C3','money'),('processo','D3','text')]:
+            f=next(f for f in d['fields'] if f['field']==key)
+            ops.append({'op':'pdf_transfer','file':'Controle_Pagamentos.xlsx','sheet':'Pagamentos','cell':cell,'pdf':d['file'],'sha256':d['sha256'],'backend':'pypdf','selection':{k:f[k] for k in ('page','line','value')}|{'type':typ}})
+        pre=smart_mapping.preview(self.root,self.inv,ops)
+        self.assertEqual((pre['documents'],pre['files'],len(pre['rows']),pre['blocked'],pre['review']),(2,2,10,0,0))
+        result=engine.simulate(self.root,self.inv,{'operations':ops})
+        self.assertEqual(len(result['log']),10)
+        self.assertEqual(len(result['outputs']),2)
+        self.assertTrue(auditor.verify(self.root,result)['passed'])

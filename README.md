@@ -156,3 +156,5 @@ No passo Destinos, escolha o arquivo e a aba e clique no ícone de seleção ao 
 
 ### 1.4.3 — Smart Mapping
 Mapear todos, adicionar outro PDF e resumo por documento. Sugestão local por correspondência única de rótulos conhecidos e cabeçalho textual da linha 1: escolha explicitamente PDF, XLSX, aba e linha. Não sobrescreve configuração existente, nem inventa células para campos ambíguos. Prévia consolidada obrigatória na interface, verifica literal, hash, tipo, ocupação, duplicação e semântica; campos desconhecidos exigem revisão humana. Motor bloqueia incompatibilidades conhecidas também em fluxos importados; auditoria registra avisos de semântica não confirmada. Não é uma classificação universal de cabeçalhos, nem garante que todos os campos desejados foram selecionados. Seletor usa ícone vetorial e altura alinhada aos campos.
+
+Teste de regressão: dez transferências de dois PDFs fictícios para dois XLSX, além de teste Chromium de preservação de mapeamentos, sugestão de destino e prévia consolidada. A central mostra os PDFs reconhecidos e os totais de seleção para detectar omissões antes de gerar o fluxo.
