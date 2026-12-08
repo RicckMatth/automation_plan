@@ -994,11 +994,11 @@ async function loadCellPicker(row,col){
   if(cellPicker!==p||version!==cellPickerVersion||!$('cellPickerDialog').open)return;
   const table=el('table'),thead=el('thead'),header=el('tr'),corner=el('th','#');header.append(corner);
   for(const column of d.columns){const th=el('th',column);th.scope='col';header.append(th);}thead.append(header);table.append(thead);
-  const tbody=el('tbody');const reserved=new Set(pdfMaps.filter(m=>m!==p.mapping&&m.file===p.file&&m.sheet===p.sheet).map(m=>m.cell));
+  const tbody=el('tbody');const reserved=new Set(p.batch?[]:pdfMaps.filter(m=>m!==p.mapping&&m.file===p.file&&m.sheet===p.sheet).map(m=>m.cell));
   for(const line of d.rows){
    const tr=el('tr'),th=el('th',String(line.number));th.scope='row';tr.append(th);
    for(const cell of line.cells){
-    const td=el('td'),why=cell.merged?'Mesclada':cell.occupied?'Preenchida':reserved.has(cell.address)?'Reservada':'',button=el('button',cell.text||'','cellPickerCell');
+    const td=el('td'),why=cell.merged?'Mesclada':cell.occupied&&!p.batch?'Preenchida':reserved.has(cell.address)?'Reservada':'',button=el('button',cell.text||'','cellPickerCell');
     button.type='button';button.dataset.address=cell.address;button.disabled=!!why;button.title=cell.address+(why?' · '+why:' · Vazia')+(cell.text?' · '+cell.text:'');button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed','false');
     if(why){td.classList.add('cellPickerBlocked');button.append(el('small',why));}
     else button.onclick=()=>cellPickerSelection(cell.address);
@@ -1016,6 +1016,7 @@ function openCellPicker(m,address){
  const pos=cellPickerAddress(m.cell)||{row:1,col:1};
  cellPicker={mapping:m,address,path:pdfPath,file:m.file,sheet:m.sheet,row:pos.row,col:pos.col,chosen:null};
  $('cellPickerSource').textContent=m.file+' / '+m.sheet;
+ $('cellPickerGuide').textContent='Clique em uma célula vazia e confirme. Células preenchidas, mescladas ou reservadas são bloqueadas.';
  $('cellPickerField').textContent=m.field.replaceAll('_',' ')+' · '+m.selection.value;
  $('cellPickerJump').value=m.cell||'';
  $('cellPickerDialog').showModal();loadCellPicker(Math.max(1,pos.row-2),Math.max(1,pos.col-2));
@@ -1029,7 +1030,8 @@ $('cellPickerRight').onclick=()=>loadCellPicker(cellPicker.row,cellPicker.col+8)
 $('cellPickerGo').onclick=()=>{const pos=cellPickerAddress($('cellPickerJump').value);if(!pos){$('cellPickerStatus').textContent='Informe um endereço válido, como A120.';return;}loadCellPicker(pos.row,pos.col);};
 $('cellPickerJump').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!$('cellPickerGo').disabled)$('cellPickerGo').click();}});
 $('cellPickerConfirm').onclick=()=>{
- const p=cellPicker;if(!p?.chosen||!p.address.isConnected||!pdfMaps.includes(p.mapping)||p.path!==$('path').value.trim()||p.mapping.file!==p.file||p.mapping.sheet!==p.sheet)return;
+ const p=cellPicker;if(p?.batch){if(!p.chosen||!p.address.isConnected||p.path!==batchPath)return;p.address.value=p.chosen;p.address.dispatchEvent(new Event('input',{bubbles:true}));$('cellPickerDialog').close();p.address.focus();return;}
+ if(!p?.chosen||!p.address.isConnected||!pdfMaps.includes(p.mapping)||p.path!==$('path').value.trim()||p.mapping.file!==p.file||p.mapping.sheet!==p.sheet)return;
  p.address.value=p.chosen;p.address.dispatchEvent(new Event('input',{bubbles:true}));$('cellPickerDialog').close();p.address.focus();
 };
 
@@ -1040,6 +1042,7 @@ function batchStatus(t){$('batchStatus').textContent=t;}
 function batchSync(){
  for(const x of $('batchDialog').querySelectorAll('input,select,button'))if(!['batchClose','batchApply','batchPreview'].includes(x.id))x.disabled=batchBusy;
  $('batchPreview').disabled=batchBusy||!batchPath||!$('batchSelections').querySelector('input:checked');
+ $('batchClose').disabled=batchBusy;
  $('batchApply').disabled=batchBusy||!batchPlan||!$('batchConsent').checked;
  $('batchFooter').textContent=$('batchSelections').querySelectorAll('input:checked').length+' origem(ns) selecionada(s)'+(batchPlan?' · '+batchPlan.operations+' operações preparadas':'');
 }
@@ -1075,7 +1078,11 @@ function batchRuleAdd(){
  function render(){
   fields.replaceChildren();const k=kind.value;
   const add=(label,key,value='',type='text',choices=null,help='')=>{const wrap=el('label',label),input=el(choices?'select':'input');input.dataset.key=key;input.dataset.help=help;if(choices)options(input,choices,value);else{input.type=type;input.value=value;}wrap.append(input);fields.append(wrap);return input;};
-  add(['set','formula','clear'].includes(k)?'Célula':'Intervalo','address',['set','formula','clear'].includes(k)?'B2':'A2:C10','text',null,'Endereço A1 ou intervalo A1:B10. A mesma posição será utilizada em todas as abas.');
+  const address=add(['set','formula','clear'].includes(k)?'Célula':'Intervalo','address',['set','formula','clear'].includes(k)?'B2':'A2:C10','text',null,'Endereço A1 ou intervalo A1:B10. A mesma posição será utilizada em todas as abas.');
+  if(['set','formula','clear'].includes(k)){
+   const label=address.closest('label'),wrap=el('div',undefined,'batchCellChoose'),pick=el('button','Selecionar célula','batchPickCell');pick.type='button';pick.title='Visualizar a primeira aba selecionada';label.before(wrap);wrap.append(label,pick);
+   pick.onclick=()=>openBatchCell(address);
+  }
   if(k==='set'){add('Tipo de valor','type','text','text',[['text','Texto (preserva zeros)'],['number','Número'],['boolean','Verdadeiro / falso']]);add('Novo conteúdo','value','','text',null,'Valor literal a gravar em todas as células escolhidas.');}
   if(['formula','fill_formula'].includes(k))add('Fórmula','formula','=SUM(A2:A10)','text',null,'Comece com =. Use nomes de funções Excel em inglês e referências válidas.');
   if(k==='format'){add('Fundo','fill','#eeedff','color');add('Cor do texto','font_color','#273149','color');add('Negrito','bold','yes','text',[['yes','Sim'],['no','Não']]);}
@@ -1108,7 +1115,7 @@ async function batchRefresh(){
 $('batchRefresh').onclick=batchRefresh;
 $('batchPath').oninput=()=>{batchPath='';batchData={files:[],pdfs:[]};batchInvalidate();batchSelectRender();};
 $('batchOpen').onclick=async()=>{if(running||scanning||batchBusy||!token)return;batchInvalidate();$('batchPath').value=$('path').value.trim();$('batchDialog').showModal();if(!$('batchRules').children.length)batchRuleAdd();if($('batchPath').value)await batchRefresh();else{batchPath='';batchData={files:[],pdfs:[]};batchSetMode('direct');}};
-$('batchClose').onclick=()=>$('batchDialog').close();
+$('batchClose').onclick=()=>{if(!batchBusy)$('batchDialog').close();};
 $('batchDialog').addEventListener('cancel',e=>{if(batchBusy)e.preventDefault();});
 for(const [id,checked] of [['batchSelectAll',true],['batchSelectNone',false]])$(id).onclick=()=>{for(const x of $('batchSelections').querySelectorAll('input'))x.checked=checked;batchInvalidate();batchSync();};
 $('batchChooseFiles').onclick=()=>$('batchFiles').click();$('batchChooseFolder').onclick=()=>$('batchFolder').click();
@@ -1143,3 +1150,15 @@ $('batchApply').onclick=()=>{
  if(batchBusy||!batchPlan||!$('batchConsent').checked||!confirm('Substituir o fluxo atual pelo lote preparado?'))return;
  const g=batchPlan.graph;$('path').value=batchPath;inventory=batchData.files;$('inventoryText').textContent=inventory.length+' arquivo(s) identificado(s).';$('inventory').replaceChildren(...inventory.map(f=>el('div',f.file+' · '+(f.error||f.sheets.map(s=>s.name).join(', ')))));$('batchDialog').close();reset(g);$('fit').click();batchInvalidate();sync();
 };
+
+function openBatchCell(address){
+ if(batchBusy||cellPicker||!batchPath)return;
+ const first=$('batchSelections').querySelector('input:checked');if(!first){batchStatus('Marque uma aba antes de escolher a célula.');return;}
+ const pos=cellPickerAddress(address.value)||{row:1,col:1};
+ cellPicker={batch:true,address,path:batchPath,file:first.dataset.file,sheet:first.dataset.sheet,row:pos.row,col:pos.col,chosen:null};
+ $('cellPickerSource').textContent=cellPicker.file+' / '+cellPicker.sheet;
+ $('cellPickerField').textContent='Escolha o endereço de referência para todas as abas selecionadas';
+ $('cellPickerGuide').textContent='Células preenchidas também podem ser escolhidas para atualização. A prévia mostra todos os valores anteriores e novos. Células mescladas são bloqueadas.';
+ $('cellPickerJump').value=address.value;
+ $('cellPickerDialog').showModal();loadCellPicker(Math.max(1,pos.row-2),Math.max(1,pos.col-2));
+}

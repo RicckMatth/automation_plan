@@ -231,7 +231,7 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
                 apply(c,transfer,source)
                 pdf_hashes[op['pdf']]=op['sha256']
             elif action=='clean':
-                cleaning.validate(op)
+                cleaning.validate({k:v for k,v in op.items() if k!='batch_input_sha256'})
                 report=cleaning.inspect(s,op['range'],op['rule'],bounds,apply=apply,check=check)
                 quality.append({'file':rel,'step':step,**report})
             elif action=='set':

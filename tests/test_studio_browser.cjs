@@ -24,6 +24,12 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   let captured=null,release=null,delay=false,joinRequest=null,dashboardRequest=null;
   await page.route('**/api/studio',async route=>{
    const d=route.request().postDataJSON();
+   if(d.action==='batch_inventory')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]},{file:'b.xlsx',sheets:[{name:'Pagamentos',rows:3,columns:2}]}],pdfs:[{file:'nota.pdf'},{file:'pagamento.pdf'}]}});
+   if(d.action==='batch_prepare'){
+    assert.equal(d.spec.mode,'direct');assert.equal(d.spec.targets.length,2);assert.equal(d.spec.rules[0].cell,'B2');assert.equal(d.spec.rules[0].value,'teste');
+    const g={version:1,name:'Atualização Excel em lote',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'learned',type:'operation',label:'Lote',x:350,y:260,config:{operations:d.spec.targets.map(t=>({...t,op:'set',cell:'B2',value:'teste'}))}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'learned',port:'out'},{from:'learned',to:'review',port:'out'}]};
+    return route.fulfill({json:{graph:g,documents:0,files:2,operations:2,changes:2,overwrites:0,pending:0,notes:[],records:[],preview:[{file:'a.xlsx',sheet:'Dados',cell:'B2',before:null,after:'teste'},{file:'b.xlsx',sheet:'Pagamentos',cell:'B2',before:null,after:'teste'}]}});
+   }
    if(d.action==='scan')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{name:'Dados',rows:3,columns:2}]},{file:'b.xlsx',sheets:[{name:'Pagamentos',rows:3,columns:2}]}]}});
    if(d.action==='ocr_status')return route.fulfill({json:{installed:true,ready:true,detail:'Motores disponíveis',engine_status:{studio_engines:[{id:'ocrs',available:true},{id:'tesseract',available:true}]}}});
    if(d.action==='learn_list')return route.fulfill({json:{procedures:[{id:'learn1',name:'Nota aprendida',kind:'pdf',updated:'2026-12-08T12:00:00Z',operations:1}]}});
@@ -152,6 +158,13 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('dashboardChart').selectOption('line');assert.equal(await loc('dashboardApply').isDisabled(),true);
   await loc('dashboardPreview').click();await page.waitForFunction(()=>!document.getElementById('dashboardApply').disabled);
   await loc('dashboardApply').click();assert.equal(await loc('title').inputValue(),'Dashboard gerencial');
+  await loc('sectionTemplates').locator('summary').click();
+  await loc('batchOpen').click();await loc('batchSelections').locator('input').first().waitFor({state:'visible'});
+  await loc('batchSelectAll').click();await loc('batchRules').locator('[data-key=value]').fill('teste');
+  await loc('batchPreview').click();await loc('batchPreviewPanel').waitFor({state:'visible'});
+  assert.equal(await loc('batchApply').isDisabled(),true);
+  await loc('batchConsent').check();await loc('batchApply').click();assert.equal(await loc('title').inputValue(),'Atualização Excel em lote');
+  await loc('sectionTemplates').locator('summary').click();
   await loc('copilotOpen').click();
   assert.ok(await loc('copilotDialog').isVisible());
   assert.equal(await loc('chatSettingsPanel').isVisible(),false);

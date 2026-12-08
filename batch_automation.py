@@ -30,7 +30,13 @@ def direct_rule(rule):
         if set(rule)!={'op','range','find','replacement'} or any(not isinstance(rule[k],str) for k in ('find','replacement')) or not 1<=len(rule['find'])<=500 or len(rule['replacement'])>500:raise ValueError('Informe texto de busca e substituição.')
         engine.bounds(rule['range']);return dict(rule)
     # Validate exactly the same operation contract as the existing builder.
-    return ai_builder.clean_operation(rule,False)
+    rule=ai_builder.clean_operation(rule,False)
+    if rule['op']=='set' and type(rule['value']) is float and not math.isfinite(rule['value']):raise ValueError('Número não finito.')
+    if 'cell' in rule:
+        a,b,c,d=engine.bounds(rule['cell'])
+        if (a,b)!=(c,d):raise ValueError('Selecione uma célula única.')
+    if 'range' in rule:engine.bounds(rule['range'])
+    return rule
 
 def direct(root,items,spec):
     selected=targets(items,spec.get('targets'));rules=spec.get('rules')
