@@ -37,6 +37,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
     assert.equal(d.file,'a.xlsx');assert.equal(d.sheet,'Dados');
     const cols=['A','B'];return route.fulfill({json:{row:d.row,col:d.col,columns:cols,used_rows:1,used_columns:2,rows:[{number:d.row,cells:cols.map((x,i)=>({address:x+d.row,text:d.row===1?'Cabeçalho':'',occupied:d.row===1,merged:false}))},{number:d.row+1,cells:cols.map(x=>({address:x+(d.row+1),text:'',occupied:false,merged:false}))}]}});
    }
+   if(d.action==='pdf_preflight')return route.fulfill({json:{rows:d.operations.map(o=>({pdf:o.pdf,file:o.file,sheet:o.sheet,cell:o.cell,value:o.selection.value,field:'nota',header:'Nota',status:'matched',errors:[],warnings:[]})),documents:1,files:1,blocked:0,review:0}});
    if(d.action==='pdf_list')return route.fulfill({json:{files:[{file:'nota.pdf',bytes:100}]}});
    if(d.action==='pdf_analyze')return route.fulfill({json:{file:'nota.pdf',sha256:'a'.repeat(64),pages:[{page:1,method:'pypdf',lines:[{line:1,text:'Numero da nota: 000123'}]}],fields:[{field:'nota',page:1,line:1,value:'000123',evidence:'Numero da nota: 000123',method:'pypdf'}]}});
    if(d.action==='discover')return route.fulfill({json:{files:[{file:'a.xlsx',sheets:[{sheet:'Dados',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Código'},{column:'B',label:'Período'}]}]}]},{file:'b.xlsx',sheets:[{sheet:'Pagamentos',tables:[{data_range:'A2:B3',columns:[{column:'A',label:'Período'},{column:'B',label:'Código'}]}]}]}]}});
@@ -122,11 +123,11 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await mapping.getByRole('button',{name:'Selecionar célula na planilha',exact:true}).click();
   await loc('cellPickerGrid').locator('[data-address=A1]').waitFor();assert.equal(await loc('cellPickerGrid').locator('[data-address=A1]').isDisabled(),true);
   await loc('cellPickerGrid').locator('[data-address=A2]').click();await loc('cellPickerConfirm').click();
-  assert.equal(await mapping.locator('input').inputValue(),'A2');assert.equal(await loc('pdfApply').isEnabled(),true);
+  assert.equal(await mapping.locator('input').inputValue(),'A2');assert.equal(await loc('pdfApply').isDisabled(),true);
   await loc('pdfBack').click();assert.match(await loc('pdfFields').innerText(),/1 destino/);
   await loc('pdfNext').click();assert.equal(await mapping.locator('input').inputValue(),'A2');
   await page.setViewportSize({width:390,height:844});assert.equal(await loc('pdfApply').isVisible(),true);assert.equal(await loc('pdfDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);await page.setViewportSize({width:1440,height:900});
-  await loc('pdfApply').click();assert.equal(await loc('title').inputValue(),'Transferência PDF → Excel');
+  await loc('pdfCheck').click();await page.waitForFunction(()=>!document.getElementById('pdfApply').disabled);await loc('pdfApply').click();assert.equal(await loc('title').inputValue(),'Transferência PDF → Excel');
   await loc('dashboardOpen').click();
   const source=loc('dashboardSources').locator('section').first();
   await source.locator('[data-key=label]').fill('Previsto');

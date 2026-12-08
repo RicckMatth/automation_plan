@@ -549,7 +549,7 @@ $('dashboardApply').onclick=()=>{if(dashboardBusy||!dashboardProposal||dashboard
 
 $('dashboardTemplate').onclick=()=>{if(confirm('Carregar dashboard financeiro? Use a pasta demo_join.')){reset({"version":1,"name":"Dashboard financeiro por período","nodes":[{"id":"start","type":"trigger","label":"Início","x":60,"y":260,"config":{}},{"id":"dashboard","type":"operation","label":"Gerar indicadores","x":350,"y":260,"config":{"operations":[{"op":"dashboard","file":"Dashboard_Financeiro.xlsx","sheet":"Visao Geral","group":"month","chart":"bar","difference":true,"series":[{"label":"Previsto","file":"Receitas.xlsx","sheet":"Receitas","range":"A2:D7","group_column":"B","value_column":"D"},{"label":"Pago","file":"Pagamentos.xlsx","sheet":"Pagamentos","range":"A5:D10","group_column":"A","value_column":"D"}]}]}},{"id":"review","type":"review","label":"Revisão","x":640,"y":260,"config":{}}],"edges":[{"from":"start","to":"dashboard","port":"out"},{"from":"dashboard","to":"review","port":"out"}]});$('fit').click();}};
 
-let pdfDoc=null,pdfBusy=false,pdfPath='',pdfMaps=[],pdfStage=1,pdfRecognized=[];
+let pdfDoc=null,pdfBusy=false,pdfPath='',pdfMaps=[],pdfStage=1,pdfRecognized=[],pdfDocuments=new Map(),pdfChecked=null;
 function pdfStatus(t,bad=false){$('pdfAIStatus').textContent=pdfStage===2?t:'';$('pdfStatus').textContent=t;$('pdfStatus').classList.toggle('error',bad);$('pdfProgressHint').textContent=t;if(bad&&pdfStage===2)$('pdfAIStatus').textContent=t;}
 function pdfCellValid(v){
  const m=/^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(v);
@@ -558,7 +558,20 @@ function pdfCellValid(v){
 }
 function pdfMapValid(m){return !!(m&&inventory.some(f=>!f.error&&f.file===m.file&&f.sheets?.some(s=>s.name===m.sheet))&&pdfCellValid(m.cell)&&['text','money','date'].includes(m.selection.type));}
 function pdfFieldKey(doc,f){return JSON.stringify([doc.file,doc.sha256,f.page,f.line,f.value]);}
+function pdfOperations(){return pdfMaps.map(({field,...m})=>({op:'pdf_transfer',...m}));}
+function pdfSignature(){return JSON.stringify([pdfPath,pdfOperations()]);}
 function pdfProgress(){
+ if(pdfChecked&&pdfChecked.signature!==pdfSignature()){pdfChecked=null;$('pdfCheckPanel').hidden=true;$('pdfCheckConsent').checked=false;}
+ const mappedDocs=new Set(pdfMaps.map(m=>m.pdf));
+ const docBox=$('pdfDocuments');const docList=[...new Set([...pdfDocuments.keys(),...mappedDocs])];
+ docBox.replaceChildren();
+ for(const file of docList){const n=pdfMaps.filter(m=>m.pdf===file).length;const recognized=pdfDocuments.get(file);docBox.append(el('p',file+' · '+n+' selecionado(s)'+(recognized!==undefined?' / '+recognized+' reconhecido(s)':'')));}
+ if(!docList.length)docBox.append(el('p','Nenhum PDF reconhecido ainda.'));
+ const sel=$('pdfSuggestDoc'),prior=sel.value;const items=[...mappedDocs].map(x=>[x,x]);if(JSON.stringify([...sel.options].map(o=>o.value))!==JSON.stringify(items.map(x=>x[0])))options(sel,items,prior);
+ $('pdfSelectAll').disabled=pdfBusy||!pdfDoc||!pdfRecognized.length;
+ $('pdfAnother').disabled=pdfBusy;
+ $('pdfSuggest').disabled=pdfBusy||!pdfMaps.length;
+
  const ready=pdfMaps.filter(pdfMapValid).length,dupes=new Set(pdfMaps.map(m=>JSON.stringify([m.file,m.sheet,m.cell]))).size!==pdfMaps.length,tooMany=new Set(pdfMaps.filter(m=>m.file).map(m=>m.file)).size>2;
  const counts=new Map();for(const m of pdfMaps){const key=pdfFieldKey({file:m.pdf,sha256:m.sha256},m.selection);counts.set(key,(counts.get(key)||0)+1);}
  for(const card of $('pdfFields').querySelectorAll('[data-pdf-field-key]')){const n=counts.get(card.dataset.pdfFieldKey)||0;card.classList.toggle('pdfSelected',n>0);const btn=card.querySelector('button');const label=n?'Mapear novamente':'Mapear';if(btn.textContent!==label)btn.textContent=label;const indicator=card.querySelector('.pdfSelectedCount');const msg=n?n+' destino(s) selecionado(s)':'';if(indicator.textContent!==msg)indicator.textContent=msg;}
@@ -567,7 +580,9 @@ function pdfProgress(){
  $('pdfProgressText').textContent=pdfMaps.length?ready+' de '+pdfMaps.length+' destinos prontos':'Nenhum campo selecionado';
  $('pdfProgressHint').textContent=tooMany?'Use até dois arquivos Excel.':dupes&&ready===pdfMaps.length?'Há células de destino repetidas.':pdfStage===1?'Reconheça um documento ou volte aos destinos já selecionados.':pdfStage===2?'Clique em Mapear nos campos desejados.':ready!==pdfMaps.length?'Complete os campos pendentes.':'O fluxo será simulado antes de exportar.';
  $('pdfMapStatus').textContent=tooMany?'Limite de dois arquivos Excel.':dupes&&ready===pdfMaps.length?'Cada célula de destino deve ser única.':ready+' de '+pdfMaps.length+' destinos configurados.';
- $('pdfApply').disabled=pdfBusy||pdfStage!==3||!pdfMaps.length||ready!==pdfMaps.length||dupes||tooMany||pdfPath!==$('path').value.trim();
+ const readyToCheck=!pdfBusy&&pdfStage===3&&pdfMaps.length>0&&ready===pdfMaps.length&&!dupes&&!tooMany&&pdfPath===$('path').value.trim();
+ $('pdfCheck').disabled=!readyToCheck;
+ $('pdfApply').disabled=!readyToCheck||!pdfChecked||pdfChecked.blocked>0||(pdfChecked.review>0&&!$('pdfCheckConsent').checked);
  $('pdfClearMappings').disabled=pdfBusy||!pdfMaps.length;
  $('pdfNext').hidden=pdfStage!==2;$('pdfNext').disabled=pdfBusy||!pdfMaps.length;
  $('pdfApply').hidden=pdfStage!==3;$('pdfBack').hidden=pdfStage===1;$('pdfBack').disabled=pdfBusy;
@@ -604,9 +619,10 @@ function pdfRenderMaps(){
   field('Arquivo de destino','select',[['','Selecione'],...files.map(f=>[f.file,f.file])],m.file,v=>{m.file=v;m.sheet='';m.cell='';pdfRenderMaps();});
   field('Aba','select',[['','Selecione'],...(files.find(f=>f.file===m.file)?.sheets||[]).map(s=>[s.name,s.name])],m.sheet,v=>{if(m.sheet!==v)m.cell='';m.sheet=v;pdfRenderMaps();});
   const address=field('Célula de destino','input',null,m.cell,v=>m.cell=v.trim().toUpperCase());
-  const addressLabel=address.closest('label'),addressBox=el('div',undefined,'pdfCellChooser'),pick=el('button','☞','pdfCellPick');
+  const addressLabel=address.closest('label'),addressBox=el('div',undefined,'pdfCellChooser'),pick=el('button',undefined,'pdfCellPick');
+  const glyph=svg('svg',{viewBox:'0 0 24 24',width:'19',height:'19',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'});glyph.append(svg('rect',{x:3,y:3,width:18,height:18,rx:2}),svg('path',{d:'M3 9h18M9 3v18M15 9v12M9 15h12'}),svg('path',{d:'M12 12h6v6h-6z',fill:'currentColor',stroke:'none',opacity:'.2'}));pick.append(glyph);
   pick.type='button';pick.title='Selecionar célula na planilha';pick.setAttribute('aria-label','Selecionar célula na planilha');pick.dataset.help='Abre a planilha para escolher uma célula vazia visualmente.';
-  addressLabel.before(addressBox);addressBox.append(addressLabel,pick);pick.onclick=()=>openCellPicker(m,address);
+  address.replaceWith(addressBox);addressBox.append(address,pick);pick.onclick=()=>openCellPicker(m,address);
   field('Tipo do dado','select',[['text','Texto / identificador'],['money','Valor monetário pt-BR'],['date','Data DD/MM/AAAA']],m.selection.type,v=>m.selection.type=v);
   box.append(section);
  }
@@ -614,7 +630,7 @@ function pdfRenderMaps(){
 }
 function pdfAdd(f){
  if(pdfBusy||!pdfDoc||pdfMaps.length>=100)return;
- const previous=pdfMaps.at(-1);
+ const previous=pdfMaps.filter(m=>m.pdf===pdfDoc.file).at(-1);
  pdfMaps.push({field:f.field||'Linha selecionada',pdf:pdfDoc.file,sha256:pdfDoc.sha256,backend:$('pdfBackend').value,file:previous?.file||'',sheet:previous?.sheet||'',cell:'',selection:{page:f.page,line:f.line,value:f.value,type:['valor_total','valor_pago','valor_a_pagar'].includes(f.field)?'money':['data_emissao','data_pagamento','vencimento'].includes(f.field)?'date':'text'}});
  pdfRenderMaps();
 }
@@ -626,7 +642,7 @@ function pdfRenderFields(fields,append=false){
 $('pdfOpen').onclick=async()=>{
  if(running||scanning||pdfBusy)return;
  if(!inventory.some(f=>!f.error&&f.sheets?.length)){alert('Importe os PDFs junto das planilhas e inventarie a pasta.');return;}
- $('pdfModel').value=$('pdfModel').value||$('chatModel').value||'';const path=$('path').value.trim();if(pdfPath!==path){pdfMaps=[];pdfPath=path;}pdfClearDoc();pdfRenderMaps();
+ $('pdfModel').value=$('pdfModel').value||$('chatModel').value||'';const path=$('path').value.trim();if(pdfPath!==path){pdfMaps=[];pdfDocuments.clear();pdfChecked=null;pdfPath=path;}const sf=$('pdfSuggestFile');options(sf,[['','Selecione'],...inventory.filter(f=>!f.error&&f.sheets?.length).map(f=>[f.file,f.file])],sf.value);pdfSuggestSheets();pdfClearDoc();pdfRenderMaps();
  $('pdfDialog').showModal();pdfBusy=true;pdfSync();pdfStatus('Localizando PDFs…');
  try{const d=await api('pdf_list',{path});options($('pdfFile'),d.files.map(f=>[f.file,f.file]));pdfStatus(d.files.length?d.files.length+' PDF(s) encontrado(s).':'Nenhum PDF na pasta. Importe a pasta com PDFs e XLSX juntos.');}
  catch(e){pdfStatus(e.message,true);}finally{pdfBusy=false;pdfSync();}
@@ -644,21 +660,61 @@ $('pdfAnalyze').onclick=async()=>{
  try{const d=await api('pdf_analyze',{path:pdfPath,file:$('pdfFile').value,backend:$('pdfBackend').value});if(!$('pdfDialog').open)return;pdfDoc=d;
   const box=$('pdfText');
   for(const p of d.pages){box.append(el('h3','Página '+p.page+' · '+p.method));for(const l of p.lines){const row=el('div',undefined,'pdfLine'),b=el('button','+');b.title='Mapear trecho desta linha';b.onclick=()=>{const v=prompt('Selecione o trecho literal que deseja copiar:',l.text);if(v&&l.text.includes(v))pdfAdd({page:p.page,line:l.line,value:v,field:'Trecho',method:p.method});};row.append(el('small',String(l.line)),el('span',l.text),b);box.append(row);}}
-  pdfRenderFields(d.fields);pdfStageTo(2);pdfStatus(d.fields.length+' campo(s) explícito(s). '+(d.pages.some(p=>p.method==='ocr_required')?'Há páginas sem camada textual: instale OCR.':'Confira antes de mapear.'));
+  pdfRenderFields(d.fields);pdfDocuments.set(d.file,pdfRecognized.length);pdfStageTo(2);pdfStatus(d.fields.length+' campo(s) explícito(s). '+(d.pages.some(p=>p.method==='ocr_required')?'Há páginas sem camada textual: instale OCR.':'Confira antes de mapear.'));
  }catch(e){pdfStatus(e.message,true);}finally{pdfBusy=false;pdfSync();}
 };
 $('pdfAI').onclick=async()=>{
  if(pdfBusy||!pdfDoc)return;if(!$('pdfConsent').checked||!$('pdfModel').value.trim()){pdfStatus('Informe o modelo e autorize o envio do texto.',true);return;}
  pdfBusy=true;pdfSync();pdfStatus('Gemini analisando o documento…');
- try{const d=await api('pdf_ai',{path:pdfPath,file:pdfDoc.file,sha256:pdfDoc.sha256,backend:$('pdfBackend').value,provider:'gemini',model:$('pdfModel').value.trim(),prompt:$('pdfPrompt').value,consent:true});if($('pdfDialog').open){pdfRenderFields(d.fields,true);pdfStatus('Campos IA com evidência literal verificada. Revise a interpretação.');}}
+ try{const d=await api('pdf_ai',{path:pdfPath,file:pdfDoc.file,sha256:pdfDoc.sha256,backend:$('pdfBackend').value,provider:'gemini',model:$('pdfModel').value.trim(),prompt:$('pdfPrompt').value,consent:true});if($('pdfDialog').open){pdfRenderFields(d.fields,true);pdfDocuments.set(pdfDoc.file,pdfRecognized.length);pdfStatus('Campos IA com evidência literal verificada. Revise a interpretação.');}}
  catch(e){pdfStatus(e.message,true);}finally{$('pdfConsent').checked=false;pdfBusy=false;pdfSync();}
+};
+function pdfSuggestSheets(){
+ const file=$('pdfSuggestFile').value;options($('pdfSuggestSheet'),[['','Selecione'],...(inventory.find(f=>f.file===file)?.sheets||[]).map(s=>[s.name,s.name])]);
+}
+$('pdfSuggestFile').onchange=pdfSuggestSheets;
+$('pdfSelectAll').onclick=()=>{
+ if(pdfBusy||!pdfDoc)return;
+ const existing=new Set(pdfMaps.map(m=>pdfFieldKey({file:m.pdf,sha256:m.sha256},m.selection)));
+ for(const f of pdfRecognized){const key=pdfFieldKey(pdfDoc,f);if(!existing.has(key)&&pdfMaps.length<100){pdfAdd(f);existing.add(key);}}
+ pdfProgress();
+};
+$('pdfAnother').onclick=()=>pdfStageTo(1);
+$('pdfSuggest').onclick=async()=>{
+ if(pdfBusy)return;
+ const file=$('pdfSuggestFile').value,sheet=$('pdfSuggestSheet').value,row=Number($('pdfSuggestRow').value),doc=$('pdfSuggestDoc').value;
+ const candidates=pdfMaps.filter(m=>m.pdf===doc&&!m.cell&&(!m.file||m.file===file)&&(!m.sheet||m.sheet===sheet));
+ if(!file||!sheet||!Number.isInteger(row)||row<2||!candidates.length){$('pdfSuggestStatus').textContent='Escolha PDF, arquivo, aba e linha. É necessário haver campos sem célula e sem outro destino definido.';return;}
+ pdfBusy=true;pdfSync();$('pdfSuggestStatus').textContent='Conferindo cabeçalhos…';
+ try{
+  const d=await api('pdf_suggest',{path:pdfPath,file,sheet,row,fields:candidates.map(m=>m.field),reserved:pdfMaps.filter(m=>m.file===file&&m.sheet===sheet&&m.cell).map(m=>m.cell)});
+  if(!$('pdfDialog').open)return;
+  let count=0;const notes=[];
+  d.suggestions.forEach((suggestion,i)=>{const m=candidates[i];if(suggestion.cell){m.file=file;m.sheet=sheet;m.cell=suggestion.cell;m.selection.type=suggestion.type;count++;}else notes.push(m.field+': '+suggestion.reason);});
+  pdfRenderMaps();$('pdfSuggestStatus').textContent=count+' destino(s) sugerido(s). '+notes.join(' · ');
+ }catch(err){$('pdfSuggestStatus').textContent=err.message;}finally{pdfBusy=false;pdfSync();}
+};
+$('pdfCheckConsent').onchange=pdfProgress;
+$('pdfCheck').onclick=async()=>{
+ if($('pdfCheck').disabled)return;
+ const signature=pdfSignature();pdfChecked=null;$('pdfCheckPanel').hidden=true;$('pdfCheckConsent').checked=false;pdfBusy=true;pdfSync();
+ try{
+  const d=await api('pdf_preflight',{path:pdfPath,operations:pdfOperations()});
+  if(!$('pdfDialog').open||signature!==pdfSignature())return;
+  pdfChecked={...d,signature};$('pdfCheckPanel').hidden=false;
+  $('pdfCheckSummary').textContent=d.documents+' PDF(s) · '+d.files+' Excel · '+d.rows.length+' transferências · '+d.blocked+' bloqueadas · '+d.review+' para revisão manual.';
+  const table=el('table'),head=el('tr');for(const v of ['PDF / campo','Valor','Excel / célula','Cabeçalho','Validação'])head.append(el('th',v));table.append(head);
+  for(const x of d.rows){const tr=el('tr');for(const v of [x.pdf+' / '+(x.field||'Trecho'),x.value,x.file+' / '+x.sheet+'!'+x.cell,x.header||'Não identificado',x.status==='matched'?'Compatível':[...x.errors,...x.warnings].join(' ')])tr.append(el('td',v));tr.className='smart-'+x.status;table.append(tr);}
+  $('pdfCheckTable').replaceChildren(table);$('pdfCheckConsentLabel').hidden=!d.review;
+  $('pdfCheckPanel').scrollIntoView({block:'nearest'});
+ }catch(err){$('pdfSuggestStatus').textContent=err.message;alert('Não foi possível conferir a transferência: '+err.message);}finally{pdfBusy=false;pdfSync();}
 };
 $('pdfApply').onclick=()=>{
  if($('pdfApply').disabled||pdfBusy||!pdfMaps.length||pdfPath!==$('path').value.trim())return;
- const ops=pdfMaps.map(({field,...m})=>({op:'pdf_transfer',...m})),dest=ops.map(m=>m.file+'|'+m.sheet+'|'+m.cell);
+ const ops=pdfOperations(),dest=ops.map(m=>m.file+'|'+m.sheet+'|'+m.cell);
  if(pdfMaps.some(m=>!pdfMapValid(m))||new Set(dest).size!==dest.length||new Set(ops.map(m=>m.file)).size>2){$('pdfMapStatus').textContent='Informe destinos válidos e distintos em até dois arquivos Excel.';return;}
  if(!confirm('Carregar mapeamento no editor? A simulação verificará as evidências e células vazias.'))return;
- reset({version:1,name:'Transferência PDF → Excel',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'pdf',type:'operation',label:'Transferir campos PDF',x:350,y:260,config:{operations:ops}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'pdf',port:'out'},{from:'pdf',to:'review',port:'out'}]});$('pdfDialog').close();$('fit').click();
+ reset({version:1,name:'Transferência PDF → Excel',nodes:[{id:'start',type:'trigger',label:'Início',x:60,y:260,config:{}},{id:'pdf',type:'operation',label:'Transferir campos PDF',x:350,y:260,config:{operations:ops}},{id:'review',type:'review',label:'Revisão',x:640,y:260,config:{}}],edges:[{from:'start',to:'pdf',port:'out'},{from:'pdf',to:'review',port:'out'}]});$('pdfDialog').close();pdfMaps=[];pdfDocuments.clear();pdfChecked=null;pdfClearDoc();pdfRenderMaps();$('fit').click();
 };
 
 let scheduleBusy=false;

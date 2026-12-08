@@ -33,6 +33,11 @@ def verify(root,result):
     for c in result['log']:
         finals[(c['file'],c['sheet'],c['cell'])]=c
         if c['before']['value'] is not None and c['before']['value']!=c['after']['value']: overwrites+=1
+    for change in result['log']:
+        if change['op']=='pdf_transfer':
+            mapping=change.get('source',{}).get('mapping',{})
+            for err in mapping.get('errors',[]):errors.append(change['file']+'/'+change['sheet']+'!'+change['cell']+': '+err)
+            for warning in mapping.get('warnings',[]):warnings.append(change['file']+'/'+change['sheet']+'!'+change['cell']+': '+warning)
     # Validate final values/formulas/styles by reopening actual exported bytes.
     for file,raw in result['outputs'].items():
         w=load_workbook(BytesIO(raw),keep_links=False); v=load_workbook(BytesIO(raw),data_only=True,keep_links=False)

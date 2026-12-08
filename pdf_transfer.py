@@ -123,6 +123,42 @@ def value_from(doc,spec):
     elif typ!='text':raise ValueError('Tipo de destino inválido.')
     return value,fmt,{'pdf':doc['file'],'sha256':doc['sha256'],'page':page['page'],'line':line['line'],'evidence':line['text'],'method':page['method']}
 
+# Exact, conservative aliases for spreadsheet headers (first row only).
+HEADER_ALIASES={key:list(aliases) for key,aliases in FIELDS.items()}
+for key,aliases in {
+    'nota':['nota','numero nf','n nota','nf'],
+    'data_emissao':['data emissao','emissao'],
+    'data_pagamento':['data pagamento'],
+    'valor_total':['total da nota fiscal'],
+    'valor_pago':['valor efetivamente pago'],
+    'empenho':['empenho'],
+    'processo':['processo'],
+    'vencimento':['data vencimento'],
+}.items():HEADER_ALIASES[key].extend(aliases)
+EXPECTED_TYPES={key:('money' if key.startswith('valor_') else 'date' if key.startswith('data_') or key=='vencimento' else 'text') for key in FIELDS}
+
+def header_field(value):
+    if not isinstance(value,str):return None
+    normalized=norm(value)
+    matches=[key for key,aliases in HEADER_ALIASES.items() if normalized in {norm(x) for x in aliases}]
+    return matches[0] if len(matches)==1 else None
+
+def source_field(doc,selection):
+    matches={f['field'] for f in detect(doc) if all(f[k]==selection[k] for k in ('page','line','value'))}
+    return next(iter(matches)) if len(matches)==1 else None
+
+def mapping_check(sheet,cell,source,typ):
+    header=sheet.cell(1,cell.column)
+    label=header.value if isinstance(header.value,str) and header.data_type=='s' and header.coordinate not in sheet.merged_cells else None
+    dest=header_field(label) if cell.row>1 else None
+    src=source.get('field')
+    warnings=[];errors=[]
+    if src and dest and src!=dest:errors.append('Campo '+src+' incompatível com o cabeçalho '+label+'.')
+    if src and EXPECTED_TYPES.get(src)!=typ:errors.append('Tipo incompatível com o campo '+src+'.')
+    if dest and EXPECTED_TYPES.get(dest)!=typ:errors.append('Tipo incompatível com o cabeçalho '+label+'.')
+    if not src or not dest:warnings.append('Correspondência semântica não confirmada; confira o destino manualmente.')
+    return {'field':src,'header':label,'header_field':dest,'status':'blocked' if errors else 'review' if warnings else 'matched','errors':errors,'warnings':warnings}
+
 def validate(op):
     required={'op','file','sheet','cell','pdf','sha256','backend','selection'}
     if not isinstance(op,dict) or not required.issubset(op) or set(op)-required-{'workflow_node','expected_header'} or op['op']!='pdf_transfer':raise ValueError('Operação PDF inválida.')
@@ -138,7 +174,9 @@ def prepare(root,op,cache):
     if key not in cache:cache[key]=extract(root,*key)
     doc=cache[key]
     if doc['sha256']!=op['sha256']:raise ValueError('PDF mudou depois da análise. Gere novo mapeamento.')
-    return value_from(doc,op['selection'])
+    value,fmt,src=value_from(doc,op['selection'])
+    src['field']=source_field(doc,op['selection'])
+    return value,fmt,src
 
 def ai_fields(doc,provider,model,key,prompt):
     import ai_builder

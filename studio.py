@@ -8,6 +8,7 @@ import scheduler
 import document_ocr
 import document_scanner
 import process_learning
+import smart_mapping
 from io import BytesIO
 import json
 from time import sleep
@@ -150,6 +151,10 @@ def action():
         if op=='ai_build':
             return jsonify(ai_builder.generate(d))
         if op=='ocr_status':return jsonify(document_ocr.status())
+        if op in ('pdf_suggest','pdf_preflight'):
+            root,items=engine.scan(d['path'])
+            if op=='pdf_suggest':return jsonify(smart_mapping.suggest(root,items,d['file'],d['sheet'],d['row'],d['fields'],d['reserved']))
+            return jsonify(smart_mapping.preview(root,items,d['operations']))
         if op=='pdf_list':
             root,items=engine.scan(d['path'])
             return jsonify(files=pdf_transfer.inventory(root))

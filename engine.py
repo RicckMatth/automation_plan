@@ -219,6 +219,9 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
                     header=s.cell(1,c.column)
                     if c.row<2 or header.data_type!='s' or header.value!=op['expected_header'] or header.coordinate in s.merged_cells:raise ValueError('Cabeçalho de destino mudou: '+rel+'/'+name+'!'+header.coordinate)
                 if c.value is not None or c.coordinate in s.merged_cells:raise ValueError('Destino PDF ocupado ou mesclado: '+rel+'/'+name+'!'+c.coordinate)
+                mapping=pdf_transfer.mapping_check(s,c,source,op['selection']['type'])
+                if mapping['errors']:raise ValueError('Mapeamento incompatível: '+rel+'/'+name+'!'+c.coordinate+' — '+ ' '.join(mapping['errors']))
+                source['mapping']=mapping
                 def transfer():
                     c.value=value
                     if isinstance(value,str):c.data_type='s'

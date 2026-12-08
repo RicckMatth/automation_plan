@@ -42,3 +42,17 @@ class PDFTransferTests(unittest.TestCase):
         w=load_workbook(BytesIO(result['outputs']['Controle_Pagamentos.xlsx']))
         self.assertEqual(w.active['C2'].value,12000);w.close()
         self.assertTrue(auditor.verify(self.root,result)['passed'])
+
+    def test_wrong_semantic_column_blocked(self):
+        op=self.op('valor_total','C2','money')
+        with self.assertRaisesRegex(ValueError,'incompatível'):engine.simulate(self.root,self.inv,{'operations':[op]})
+        op=self.op('nota','A2','money')
+        with self.assertRaises(ValueError):engine.simulate(self.root,self.inv,{'operations':[op]})
+    def test_suggestions_and_preflight(self):
+        import smart_mapping
+        d=smart_mapping.suggest(self.root,self.inv,'Controle_Notas.xlsx','Notas',3,['nota','fornecedor','cnpj','data_emissao','valor_total','empenho'],[])
+        self.assertEqual([x['cell'] for x in d['suggestions']],['A3','B3','C3','D3','E3','F3'])
+        d=smart_mapping.preview(self.root,self.inv,[self.op('nota','A3'),self.op('valor_total','C3','money')])
+        self.assertEqual(d['blocked'],1)
+        self.assertEqual(d['rows'][0]['status'],'matched')
+        self.assertEqual(d['rows'][1]['header'],'CNPJ')
