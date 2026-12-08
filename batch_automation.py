@@ -163,5 +163,12 @@ def prepare(root,items,spec):
     audit=auditor.verify(root,result)
     if not audit['passed']:raise ValueError('Prévia bloqueada: '+ '; '.join(audit['errors'][:3]))
     if not result['log']:raise ValueError('Nenhuma célula seria modificada.')
-    changes=[{'file':x['file'],'sheet':x['sheet'],'cell':x['cell'],'before':x['before']['value'],'after':x['after']['value'],'op':x['op']} for x in result['log'][:200]]
-    return {'graph':g,'operations':len(ops),'files':len(result['outputs']),'changes':len(result['log']),'overwrites':audit['overwrites'],'pending':audit['pending'],'preview':changes,'records':records,'notes':notes+audit['warnings'],'documents':len({o['pdf'] for o in ops if o['op']=='pdf_transfer'})}
+    first={};changed_original=set()
+    for x in result['log']:
+        key=(x['file'],x['sheet'],x['cell']);first.setdefault(key,x['before']['value'])
+        if first[key] is not None and x['op'] not in ('format','clean') and x['before']['value']!=x['after']['value']:changed_original.add(key)
+    if changed_original and spec.get('allow_overwrite') is not True:
+        sample=', '.join(f+'/'+s+'!'+c for f,s,c in sorted(changed_original)[:5])
+        raise ValueError(f'{len(changed_original)} célula(s) já continham dados e seriam substituídas: {sample}. Confira o endereço das regras. Se realmente deseja atualizar dados existentes, autorize essa opção explicitamente.')
+    changes=[{'file':x['file'],'sheet':x['sheet'],'cell':x['cell'],'before':x['before']['value'],'after':x['after']['value'],'op':x['op'],'computed':x.get('computed_value'),'original_overwrite':(x['file'],x['sheet'],x['cell']) in changed_original} for x in result['log'][:200]]
+    return {'graph':g,'operations':len(ops),'files':len(result['outputs']),'changes':len(result['log']),'overwrites':audit['overwrites'],'original_overwrites':len(changed_original),'pending':audit['pending'],'preview':changes,'records':records,'notes':notes+audit['warnings'],'documents':len({o['pdf'] for o in ops if o['op']=='pdf_transfer'})}

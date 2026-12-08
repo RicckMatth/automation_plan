@@ -26,7 +26,7 @@ function notify(t,bad){const stack=$('toastStack'),now=Date.now();if(!stack||(t=
 function initial(template=false){const a=make('trigger',65,260),b=make(template?'batch':'operation',350,260),c=make('review',655,260);return {version:1,name:template?'Padronização de cabeçalhos':'Novo fluxo',nodes:[a,b,c],edges:[{from:a.id,to:b.id,port:'out'},{from:b.id,to:c.id,port:'out'}]};}
 function invalidate(){$('learnSave').disabled=true;executionState=null;result=null;runId=null;states={};$('showReview').disabled=true;$('approve').checked=false;$('export').disabled=true;}
 function changed(){invalidate();draw();inspector();connections();}
-function reset(g){graph=g;onFlowReset();selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
+function reset(g){if(typeof window.guideShowEditor==='function')window.guideShowEditor();graph=g;onFlowReset();selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
 function sync(){for(const k of ['batchOpen','learningOpen','scannerOpen','searchableOpen','ocrOpen','scheduleOpen','pdfOpen','dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen','pdfOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
 async function api(action,data={},blob=false){const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':token},body:JSON.stringify({action,...data})});if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error||m}catch{}throw Error(m);}return blob?r.blob():r.json();}
 function add(type){if(running||scanning)return;if(graph.nodes.length>=40)return message('Limite de 40 nós.',true);if(['trigger','review'].includes(type)&&graph.nodes.some(n=>n.type===type))return message('Já existe este nó obrigatório.',true);const n=make(type,view[0]+view[2]/2-95,view[1]+view[3]/2-40);n.x=Math.max(-4500,Math.min(4500,n.x));n.y=Math.max(-4500,Math.min(4500,n.y));graph.nodes.push(n);selected=n.id;changed();}
@@ -1056,7 +1056,7 @@ function batchSelectRender(){
 function batchSetMode(mode){
  if(batchBusy)return;batchMode=mode;batchRecipeDetail=null;batchInvalidate();
  for(const [k,m] of [['batchModeDirect','direct'],['batchModeExcel','excel'],['batchModePDF','pdf']])$(k).setAttribute('aria-pressed',String(mode===m));
- $('batchRecipePanel').hidden=mode==='direct';$('batchRulesPanel').hidden=mode!=='direct';$('batchRecipeDetails').replaceChildren();
+ $('batchOverwriteLabel').hidden=mode==='pdf';$('batchOverwrite').checked=false;$('batchRecipePanel').hidden=mode==='direct';$('batchRulesPanel').hidden=mode!=='direct';$('batchRecipeDetails').replaceChildren();
  options($('batchRecipe'),[['','Selecione'],...batchRecipes.filter(x=>x.kind===mode).map(x=>[x.id,x.name])]);batchSelectRender();batchStatus('');
 }
 for(const [k,m] of [['batchModeDirect','direct'],['batchModeExcel','excel'],['batchModePDF','pdf']])$(k).onclick=()=>batchSetMode(m);
@@ -1078,13 +1078,14 @@ function batchRuleAdd(){
  function render(){
   fields.replaceChildren();const k=kind.value;
   const add=(label,key,value='',type='text',choices=null,help='')=>{const wrap=el('label',label),input=el(choices?'select':'input');input.dataset.key=key;input.dataset.help=help;if(choices)options(input,choices,value);else{input.type=type;input.value=value;}wrap.append(input);fields.append(wrap);return input;};
-  const address=add(['set','formula','clear'].includes(k)?'Célula':'Intervalo','address',['set','formula','clear'].includes(k)?'B2':'A2:C10','text',null,'Endereço A1 ou intervalo A1:B10. A mesma posição será utilizada em todas as abas.');
+  const address=add(['set','formula','clear'].includes(k)?'Célula':'Intervalo','address','','text',null,'Endereço A1 ou intervalo A1:B10. A mesma posição será utilizada em todas as abas.');
+  address.placeholder=['set','formula','clear'].includes(k)?'Ex.: D1':'Ex.: D2:D13';
   if(['set','formula','clear'].includes(k)){
    const label=address.closest('label'),wrap=el('div',undefined,'batchCellChoose'),pick=el('button','Selecionar célula','batchPickCell');pick.type='button';pick.title='Visualizar a primeira aba selecionada';label.before(wrap);wrap.append(label,pick);
    pick.onclick=()=>openBatchCell(address);
   }
   if(k==='set'){add('Tipo de valor','type','text','text',[['text','Texto (preserva zeros)'],['number','Número'],['boolean','Verdadeiro / falso']]);add('Novo conteúdo','value','','text',null,'Valor literal a gravar em todas as células escolhidas.');}
-  if(['formula','fill_formula'].includes(k))add('Fórmula','formula','=SUM(A2:A10)','text',null,'Comece com =. Use nomes de funções Excel em inglês e referências válidas.');
+  if(['formula','fill_formula'].includes(k)){const f=add('Fórmula','formula','','text',null,'Exemplo =B2-C2: subtrai C2 de B2. No intervalo D2:D13, a fórmula é ajustada para cada linha. Use funções Excel em inglês.');f.placeholder='Ex.: =B2-C2';}
   if(k==='format'){add('Fundo','fill','#eeedff','color');add('Cor do texto','font_color','#273149','color');add('Negrito','bold','yes','text',[['yes','Sim'],['no','Não']]);}
   if(k==='clean')add('Regra','rule','trim','text',[['trim','Remover espaços externos'],['number_ptbr','Converter número pt-BR'],['date_dmy','Converter data DD/MM/AAAA'],['date_iso','Converter data AAAA-MM-DD']]);
   if(k==='replace'){add('Localizar texto','find');add('Substituir por','replacement');}
@@ -1096,6 +1097,8 @@ $('batchAddRule').onclick=batchRuleAdd;
 function batchReadRules(){
  return [...$('batchRules').children].map(box=>{
   const kind=box.querySelector('select').value,get=k=>box.querySelector('[data-key="'+k+'"]')?.value??'',address=get('address').trim().toUpperCase();
+  if(!address)throw Error('Informe o endereço em cada regra. Nenhum intervalo é preenchido automaticamente.');
+  if(['formula','fill_formula'].includes(kind)&&!get('formula').trim().startsWith('='))throw Error('Informe uma fórmula começando com =, por exemplo =B2-C2.');
   if(['set','formula','clear'].includes(kind)&&!pdfCellValid(address))throw Error('Informe uma célula válida, como B2.');
   if(kind==='clear')return {op:'set',cell:address,value:null};
   if(kind==='set'){let value=get('value');if(get('type')==='number'){if(!value.trim()||!Number.isFinite(Number(value.replace(',','.'))))throw Error('Informe número sem separador de milhar.');value=Number(value.replace(',','.'));}else if(get('type')==='boolean'){if(!['true','false','verdadeiro','falso'].includes(value.toLowerCase()))throw Error('Informe verdadeiro ou falso.');value=['true','verdadeiro'].includes(value.toLowerCase());}return {op:'set',cell:address,value};}
@@ -1114,7 +1117,7 @@ async function batchRefresh(){
 }
 $('batchRefresh').onclick=batchRefresh;
 $('batchPath').oninput=()=>{batchPath='';batchData={files:[],pdfs:[]};batchInvalidate();batchSelectRender();};
-$('batchOpen').onclick=async()=>{if(running||scanning||batchBusy||!token)return;batchInvalidate();$('batchPath').value=$('path').value.trim();$('batchDialog').showModal();if(!$('batchRules').children.length)batchRuleAdd();if($('batchPath').value)await batchRefresh();else{batchPath='';batchData={files:[],pdfs:[]};batchSetMode('direct');}};
+$('batchOpen').onclick=async()=>{if(running||scanning||batchBusy||!token)return;batchInvalidate();$('batchPath').value=$('path').value.trim();$('batchOverwrite').checked=false;$('batchDialog').showModal();if(!$('batchRules').children.length)batchRuleAdd();if($('batchPath').value)await batchRefresh();else{batchPath='';batchData={files:[],pdfs:[]};batchSetMode('direct');}};
 $('batchClose').onclick=()=>{if(!batchBusy)$('batchDialog').close();};
 $('batchDialog').addEventListener('cancel',e=>{if(batchBusy)e.preventDefault();});
 for(const [id,checked] of [['batchSelectAll',true],['batchSelectNone',false]])$(id).onclick=()=>{for(const x of $('batchSelections').querySelectorAll('input'))x.checked=checked;batchInvalidate();batchSync();};
@@ -1133,18 +1136,19 @@ $('batchDrop').ondragleave=()=>$('batchDrop').classList.remove('dragActive');
 $('batchDrop').ondrop=e=>{e.preventDefault();$('batchDrop').classList.remove('dragActive');batchUpload(e.dataTransfer.files);};
 $('batchPreview').onclick=async()=>{
  if(batchBusy||!batchPath)return;batchInvalidate();let spec;
- try{const selected=[...$('batchSelections').querySelectorAll('input:checked')];spec={mode:batchMode};
+ try{const selected=[...$('batchSelections').querySelectorAll('input:checked')];spec={mode:batchMode,allow_overwrite:$('batchOverwrite').checked};
   if(batchMode==='direct'){spec.targets=selected.map(x=>({file:x.dataset.file,sheet:x.dataset.sheet}));spec.rules=batchReadRules();}
   else{if(!batchRecipeDetail||!$('batchRecipe').value)throw Error('Escolha o procedimento aprendido.');spec.procedure=$('batchRecipe').value;spec.files=selected.map(x=>x.dataset.file);if(batchMode==='pdf')spec.prefixes=Object.fromEntries([...$('batchRecipeDetails').querySelectorAll('[data-batch-role]')].map(x=>[x.dataset.batchRole,x.value.trim()]));}
  }catch(e){batchStatus(e.message);return;}
  batchBusy=true;batchSync();batchStatus('Preparando e simulando o lote…');
  try{const d=await api('batch_prepare',{path:batchPath,spec});if(!$('batchDialog').open)return;batchPlan=d;$('batchPreviewPanel').hidden=false;
-  const stats=$('batchKPIs');stats.replaceChildren();for(const [v,t] of [[d.documents,'PDFs'],[d.files,'Excel alterados'],[d.operations,'Operações'],[d.changes,'Alterações'],[d.overwrites,'Substituições']]){const card=el('div');card.append(el('strong',String(v)),el('small',t));stats.append(card);}
+  const stats=$('batchKPIs');stats.replaceChildren();for(const [v,t] of [[d.documents,'PDFs'],[d.files,'Excel alterados'],[d.operations,'Operações'],[d.changes,'Alterações'],[d.original_overwrites??d.overwrites,'Dados existentes alterados']]){const card=el('div');card.append(el('strong',String(v)),el('small',t));stats.append(card);}
   $('batchNotes').replaceChildren(...d.notes.map(n=>el('p',n)));$('batchRecords').replaceChildren(...d.records.map(x=>el('p',x.documents.join(' + ')+' · linhas '+Object.values(x.rows).join(', '))));
-  const table=el('table'),head=el('tr');for(const v of ['Arquivo / aba','Célula','Antes','Depois'])head.append(el('th',v));table.append(head);for(const x of d.preview){const tr=el('tr');for(const v of [x.file+'/'+x.sheet,x.cell,x.before??'(vazio)',x.after??'(vazio)'])tr.append(el('td',String(v)));table.append(tr);}
+  const table=el('table'),head=el('tr');for(const v of ['Arquivo / aba','Célula','Antes','Depois / resultado'])head.append(el('th',v));table.append(head);for(const x of d.preview){const tr=el('tr');for(const v of [x.file+'/'+x.sheet,x.cell,x.before??'(vazio)',(x.computed!==undefined&&x.computed!==null?String(x.after)+' → '+String(x.computed):x.after??'(vazio)')])tr.append(el('td',String(v)));if(x.original_overwrite)tr.className='batchChangedOriginal';table.append(tr);}
   $('batchChanges').replaceChildren(el('p','Mostrando '+d.preview.length+' de '+d.changes+' alterações. A revisão final contém o registro completo.'),table);batchStatus('Prévia pronta. Confira e autorize carregar o fluxo.');$('batchPreviewPanel').scrollIntoView({block:'nearest'});
  }catch(e){batchStatus('Lote não preparado: '+e.message);}finally{batchBusy=false;batchSync();}
 };
+$('batchOverwrite').onchange=()=>{batchInvalidate();batchSync();};
 $('batchConsent').onchange=batchSync;
 $('batchApply').onclick=()=>{
  if(batchBusy||!batchPlan||!$('batchConsent').checked||!confirm('Substituir o fluxo atual pelo lote preparado?'))return;
@@ -1162,3 +1166,116 @@ function openBatchCell(address){
  $('cellPickerJump').value=address.value;
  $('cellPickerDialog').showModal();loadCellPicker(Math.max(1,pos.row-2),Math.max(1,pos.col-2));
 }
+
+/* Guided workspace: progressive disclosure without replacing processing engines. */
+(function guidedWorkspace(){
+ const tasks=[
+ ['batchOpen','Atualizar vários arquivos','Preencha, calcule ou formate planilhas de uma vez.','M3 7h18M3 12h18M3 17h18'],
+ ['pdfOpen','Transferir PDF para Excel','Retire informações de notas e comprovantes e escolha onde preencher.','M5 3h10l4 4v14H5zM8 12h8M8 16h8'],
+ ['learningOpen','Repetir uma automação salva','Use novamente um procedimento já conferido.','M4 12a8 8 0 1 1 8 8M4 12V5M4 12h7'],
+ ['joinOpen','Cruzar duas planilhas','Encontre registros iguais por código, nota ou processo.','M4 5h6v14H4zM14 5h6v14h-6zM10 12h4'],
+ ['qualityOpen','Corrigir dados de uma planilha','Organize textos, números e datas antes de usar os dados.','M5 12l4 4L19 6'],
+ ['dashboardOpen','Criar relatório com gráficos','Compare valores e organize indicadores em um novo Excel.','M4 20V4M4 20h16M8 16v-5M13 16V7M18 16v-9'],
+ ['ocrOpen','Ler texto de um PDF','Reconheça textos e valores sem precisar de uma planilha.','M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8'],
+ ['scannerOpen','Digitalizar documentos','Recorte, melhore a imagem e crie um novo PDF.','M5 3h14v18H5zM3 12h18'],
+ ['aiOpen','Descrever uma tarefa para a IA','Crie uma proposta de automação com suas próprias palavras.','M12 3l2 6 7 3-7 3-2 6-2-6-7-3 7-3z'],
+ ['scheduleOpen','Programar uma automação','Escolha quando simular um fluxo já configurado.','M4 6h16v14H4zM8 3v6M16 3v6M4 10h16']
+ ];
+ const requireSource=new Set(['pdfOpen','joinOpen','qualityOpen','dashboardOpen','aiOpen','learningOpen']);
+ let guided=true;
+ function showEditor(){document.body.classList.remove('guideLandingOpen');$('guideLanding').hidden=true;}
+ window.guideShowEditor=showEditor;
+ function showHome(){document.body.classList.add('guideLandingOpen');$('guideLanding').hidden=false;}
+ function setMode(value){guided=value;document.body.classList.toggle('guideEnabled',guided);$('guideMode').textContent=guided?'Modo guiado':'Modo avançado';$('guideMode').setAttribute('aria-pressed',String(guided));if(guided)showHome();else showEditor();}
+ $('guideHome').onclick=()=>{if(!running&&!scanning)showHome();};
+ $('guideMode').onclick=()=>{if(!running&&!scanning)setMode(!guided);};
+ $('guideEditor').onclick=()=>setMode(false);
+ for(const [id,title,desc,path] of tasks){
+  const button=el('button',undefined,'guideTask'),mark=el('span',undefined,'guideTaskIcon'),ico=svg('svg',{viewBox:'0 0 24 24',width:'23',height:'23',fill:'none',stroke:'currentColor','stroke-width':'1.6','stroke-linejoin':'round','stroke-linecap':'round','aria-hidden':'true'});ico.append(svg('path',{d:path}));mark.append(ico);const copy=el('span');copy.append(el('strong',title),el('small',desc));button.append(mark,copy,el('span','→','guideArrow'));
+  button.onclick=()=>{if(!token||running||scanning)return;if(requireSource.has(id)&&!inventory.some(f=>!f.error&&f.sheets?.length)){showEditor();$('sectionSource').open=true;$('path').focus();message('Primeiro escolha ou importe os arquivos em Pasta de trabalho. Clique em Ler arquivos da pasta e depois abra a ferramenta desejada.',true);return;}$(id).click();};
+  $('guideTasks').append(button);
+ }
+ // Split existing panels into steps without duplicating controls or changing their IDs.
+ const configs=[
+  {id:'batchDialog',parts:[
+   {title:'Escolha o que fazer',desc:'Selecione uma das três tarefas. Você poderá voltar sem perder as regras.',start:'.batchModes',end:'.batchModes',check:()=>true},
+   {title:'Escolha os arquivos',desc:'Importe ou leia uma pasta e marque somente os arquivos que deseja processar.',start:'#batchDrop',end:'#batchInventoryStatus',extra:['.batchSection'],check:()=>!!batchPath&&!!$('batchSelections').querySelector('input:checked')},
+   {title:'Defina o que vai mudar',desc:'Escolha uma automação salva ou adicione regras. Informe o endereço exato; A2 é coluna A, linha 2. Deixe a proteção contra substituições ligada.',start:'#batchRecipePanel',end:'#batchOverwriteLabel',exclude:['.batchSection'],check:()=>false,action:'batchPreview'},
+   {title:'Confira antes de executar',desc:'Veja os valores anteriores, os novos resultados e os arquivos selecionados. Autorize apenas se estiver tudo correto.',start:'#batchPreviewPanel',end:'#batchPreviewPanel',check:()=>false,final:'batchApply',ready:()=>!!batchPlan}],busy:()=>batchBusy,status:'batchStatus'},
+  {id:'qualityDialog',parts:[
+   {title:'Escolha os dados',desc:'Escolha a planilha, a aba e a coluna que precisa de correção. B2:B100 significa coluna B, linhas 2 a 100.',start:'.qualityFields',end:'.qualityFields',check:()=>!!$('qualityRange').value.trim()},
+   {title:'Confira as correções',desc:'Leia o diagnóstico antes de criar uma automação. Nenhum dado foi gravado.',start:'#qualityAnalyze',end:'#qualityResult',extra:[],check:()=>false,action:'qualityAnalyze',final:'qualityApply',ready:()=>!$('qualityApply').disabled}],busy:()=>qualityBusy},
+  {id:'joinDialog',parts:[
+   {title:'Escolha as duas tabelas',desc:'Selecione os arquivos e abas. Detecte os cabeçalhos e indique quais colunas representam o mesmo identificador nas duas tabelas.',start:'.joinAssist',end:'.joinSources',check:()=>['joinLeftRange','joinRightRange','joinLeftKeys','joinRightKeys'].every(k=>$(k).value.trim())},
+   {title:'Escolha como juntar os dados',desc:'Decida quais registros manter e dê um nome à nova planilha. Bloquear identificadores repetidos é a opção mais segura.',start:'.qualityFields',end:'.qualityFields',check:()=>!!$('joinOutput').value.trim()&&!!$('joinOutputSheet').value.trim()},
+   {title:'Confira as correspondências',desc:'Veja os pares encontrados e registros sem correspondência. Se houver duplicidades, confira antes de avançar.',start:'#joinPreview',end:'#joinResult',check:()=>false,action:'joinPreview',final:'joinApply',ready:()=>!$('joinApply').disabled}],busy:()=>joinBusy},
+  {id:'dashboardDialog',parts:[
+   {title:'Escolha os dados do relatório',desc:'Adicione as tabelas de origem, a coluna de categoria e a coluna de valores. Não inclua cabeçalhos ou totais.',start:'#dashboardSources',end:'#dashboardAdd',check:()=>[...$('dashboardSources').querySelectorAll('[data-key]')].every(x=>x.value.trim())},
+   {title:'Configure o relatório',desc:'Escolha o nome do novo Excel, o tipo de gráfico e como agrupar os valores.',start:'.qualityFields',end:'.qualityFields',extra:['#dashboardDifference'],check:()=>!!$('dashboardFile').value.trim()&&!!$('dashboardSheet').value.trim()},
+   {title:'Confira os indicadores',desc:'Gere a prévia e confira os totais antes de preparar o relatório.',start:'#dashboardPreview',end:'#dashboardResult',check:()=>false,action:'dashboardPreview',final:'dashboardApply',ready:()=>!$('dashboardApply').disabled}],busy:()=>dashboardBusy},
+  {id:'ocrDialog',parts:[
+   {title:'Escolha o documento',desc:'Selecione um PDF. O modo automático usa texto digital ou reconhecimento em português. Clique em Reconhecer documento.',start:'#ocrEngineStatus',end:'.ocrDrop',check:()=>false,ready:()=>!$('ocrResults').hidden},
+   {title:'Confira o texto reconhecido',desc:'Compare os campos com o original. Você pode copiar o texto ou exportar um relatório JSON.',start:'#ocrResults',end:'#ocrResults',check:()=>false}],busy:()=>ocrBusy},
+  {id:'scannerDialog',parts:[
+   {title:'Abra uma página',desc:'Importe uma imagem ou PDF, ou tire uma foto no celular. Escolha a página e clique em Abrir página.',start:'.scannerInputs',end:'#scannerStatus',check:()=>false,ready:()=>!$('scannerEditor').hidden},
+   {title:'Melhore a imagem',desc:'Ajuste o recorte, rotação, contraste e nitidez. Compare com o original e adicione a página ao PDF.',start:'#scannerEditor',end:'#scannerEditor',check:()=>scanQueue.length>0},
+   {title:'Monte e exporte o PDF',desc:'Confira a ordem das páginas. Volte para abrir outra página ou exporte a cópia tratada.',start:'.scannerQueue',end:'.scannerQueue',check:()=>false}],busy:()=>scanBusy},
+  {id:'aiBuilder',parts:[
+   {title:'Escolha o serviço de IA',desc:'Selecione o provedor e o modelo. A chave pode estar configurada no servidor; não precisa ser digitada novamente.',start:'.aiCols',end:'#copilotStatus',check:()=>!!$('aiModel').value.trim()},
+   {title:'Explique a tarefa e autorize o envio',desc:'Descreva o resultado que deseja. Só envie dados que você tem autorização para compartilhar.',start:'#aiPrompt',end:'#aiConsent',check:()=>false,action:'aiGenerate',ready:()=>!$('aiApply').disabled},
+   {title:'Confira a proposta da IA',desc:'O fluxo ainda é editável. Confira a proposta antes de carregar e simular.',start:'#aiStatus',end:'#aiProposal',check:()=>false,final:'aiApply'}]},
+  {id:'libraryDialog',parts:[
+   {title:'Salvar ou abrir automação',desc:'Dê um nome ao projeto para guardar o fluxo ou abra uma cópia já salva.',start:'.modalGuide + p',end:'#libraryItems',check:()=>true},
+   {title:'Consultar histórico',desc:'Veja as execuções anteriores registradas neste ambiente.',start:'#historyItems',end:'#historyItems',check:()=>false}]},
+  {id:'scheduleDialog',parts:[
+   {title:'Escolha quando executar',desc:'Defina a frequência e o horário de Brasília. O servidor precisa estar ligado. A execução é apenas uma simulação.',start:'.qualityFields',end:'#scheduleSave',check:()=>true},
+   {title:'Veja os agendamentos',desc:'Consulte e acompanhe as simulações programadas.',start:'#scheduleRefresh',end:'#scheduleList',check:()=>false}]}
+ ];
+ const controllers=[];
+ for(const config of configs){
+  const dialog=$(config.id),body=dialog.querySelector('.aiBody'),guide=body.querySelector('.modalGuide');
+  const top=el('div',undefined,'guidedSteps'),aside=el('div',undefined,'guidedContext'),foot=el('div',undefined,'guidedFooter'),back=el('button','Voltar'),next=el('button','Continuar','primary'),note=el('p','','guidedNote');
+  const children=[...body.children],picked=new Set(),sections=[];
+  const directNode=selector=>{let x=body.querySelector(selector);if(!x)return null;while(x.parentElement!==body)x=x.parentElement;return x;};
+  // Resolve all ranges before moving any element.
+  const lists=config.parts.map(part=>{const a=directNode(part.start),z=directNode(part.end);if(!a||!z)throw Error('Etapa ausente: '+config.id+' '+part.start);let nodes=children.slice(children.indexOf(a),children.indexOf(z)+1);
+   for(const x of part.extra||[]){const n=directNode(x);if(n&&!nodes.includes(n))nodes.push(n);}
+   for(const x of part.exclude||[]){const n=directNode(x);nodes=nodes.filter(y=>y!==n);}
+   return nodes;});
+  let stage=0,wasOpen=false,previousReady=false;
+  for(const [i,part] of config.parts.entries()){
+   const card=el('section',undefined,'guidedSection');card.dataset.step=String(i);const heading=el('div',undefined,'guidedHeading');heading.append(el('span','Etapa '+(i+1)+' de '+config.parts.length),el('h3',part.title),el('p',part.desc));card.append(heading);
+   for(const n of lists[i])if(!picked.has(n)){picked.add(n);card.append(n);}
+   sections.push(card);body.append(card);
+   const marker=el('span',undefined,'guidedStep');marker.append(el('b',String(i+1)),el('span',part.title));top.append(marker);
+  }
+  // Any remaining explanatory text stays available in the original body, but not in guided screens.
+  for(const n of children)if(!picked.has(n)&&n!==guide&&n.id!==config.status)n.classList.add('guidedExtra');
+  if(guide)guide.classList.add('guidedExtra');
+  dialog.querySelector('.dialoghead').after(top);body.before(aside);
+  foot.append(back,note,next);dialog.append(foot);dialog.classList.add('guidedDialog');
+  function busy(){return !!config.busy?.();}
+  function render(){
+   if(!guided){for(const s of sections)s.classList.remove('guidedInactive');for(const n of dialog.querySelectorAll('.guidedActionHidden'))n.classList.remove('guidedActionHidden');return;}
+   const part=config.parts[stage];
+   sections.forEach((s,i)=>s.classList.toggle('guidedInactive',i!==stage));
+   [...top.children].forEach((n,i)=>{n.classList.toggle('current',i===stage);n.classList.toggle('complete',i<stage);if(i===stage)n.setAttribute('aria-current','step');else n.removeAttribute('aria-current');});
+   for(const p of config.parts)for(const key of ['action','final'])if(p[key])$(p[key]).classList.toggle('guidedActionHidden',p!==part);
+   back.disabled=stage===0||busy();
+   next.hidden=stage===sections.length-1||!!part.action;
+   next.disabled=busy()||!(part.check?.()||part.ready?.());
+   note.textContent=busy()?'Processando…':stage===sections.length-1?'Confira as informações e use a ação disponível.':part.action?'Use o botão de conferência para prosseguir.':'Preencha as informações desta etapa para continuar.';
+   aside.textContent='Passo '+(stage+1)+' de '+sections.length+' · '+(batchPath&&config.id==='batchDialog'?$('batchFooter').textContent:'Seus arquivos originais não serão alterados.');
+  }
+  function go(i){stage=Math.max(0,Math.min(sections.length-1,i));body.scrollTop=0;render();}
+  back.onclick=()=>go(stage-1);next.onclick=()=>{const p=config.parts[stage];if(!busy()&&(p.check?.()||p.ready?.()))go(stage+1);};
+  controllers.push(()=>{const open=dialog.open;if(open&&!wasOpen){stage=0;previousReady=false;}wasOpen=open;if(!open)return;const part=config.parts[stage],ready=!!part.ready?.();if(guided&&ready&&!previousReady&&stage<sections.length-1&&!busy()){go(stage+1);previousReady=false;}else{previousReady=ready;render();}});
+ }
+ // The original PDF wizard already enforces document/fields/destinations. Its
+ // final button remains gated by the Smart Mapping preflight.
+ document.addEventListener('input',()=>controllers.forEach(fn=>fn()),true);
+ document.addEventListener('change',()=>controllers.forEach(fn=>fn()),true);
+ // Poll only while a dialog is open; existing async handlers own the result state.
+ setInterval(()=>{if(document.querySelector('dialog[open]'))controllers.forEach(fn=>fn());else controllers.forEach(fn=>fn());},180);
+ setMode(true);
+})();

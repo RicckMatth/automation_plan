@@ -33,7 +33,9 @@ class BatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'mudou após a prévia'):self.run_plan(d)
     def test_replace_and_clear(self):
         spec={'mode':'direct','targets':[{'file':'Controle_Notas.xlsx','sheet':'Notas'}],'rules':[{'op':'replace','range':'A1:F1','find':'Nota','replacement':'NF'}]}
-        d=batch.prepare(self.root,self.inv,spec);self.assertEqual(d['preview'][0]['after'],'NF')
+        with self.assertRaisesRegex(ValueError,'já continham dados'):batch.prepare(self.root,self.inv,spec)
+        spec['allow_overwrite']=True
+        d=batch.prepare(self.root,self.inv,spec);self.assertEqual(d['preview'][0]['after'],'NF');self.assertEqual(d['original_overwrites'],1)
         self.assertEqual(d['overwrites'],1)
         spec['rules']=[{'op':'set','cell':'A1','value':None}]
         self.assertIsNone(batch.prepare(self.root,self.inv,spec)['preview'][0]['after'])
@@ -68,3 +70,13 @@ class BatchTests(unittest.TestCase):
         spec={'mode':'pdf','procedure':ident,'files':['Nota_000123.pdf','Nota_000999.pdf']}
         d=batch.prepare(self.root,self.inv,spec);self.assertEqual(d['operations'],2)
         self.assertEqual([x['after'] for x in d['preview']],['000123','000999'])
+
+    def test_fill_formula_protects_original_data(self):
+        from openpyxl import Workbook
+        path=self.root/'Receitas.xlsx';w=Workbook();w.active.title='Receitas';w.active.append(['Mês','Receita','Despesa']);w.active.append([1,10000,2500]);w.active.append([2,20000,5000]);w.save(path);w.close()
+        self.root,self.inv=engine.scan(self.root)
+        spec={'mode':'direct','targets':[{'file':'Receitas.xlsx','sheet':'Receitas'}],'rules':[{'op':'fill_formula','range':'A2:C3','formula':'=B2-C2'}]}
+        with self.assertRaisesRegex(ValueError,'6 célula'):batch.prepare(self.root,self.inv,spec)
+        spec['rules']=[{'op':'set','cell':'D1','value':'Resultado líquido'},{'op':'fill_formula','range':'D2:D3','formula':'=B2-C2'}]
+        d=batch.prepare(self.root,self.inv,spec);self.assertEqual(d['original_overwrites'],0)
+        self.assertEqual([x['computed'] for x in d['preview'] if x['cell'] in ('D2','D3')],[7500,15000])

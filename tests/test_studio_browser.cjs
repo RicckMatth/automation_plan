@@ -63,6 +63,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   });
   const loc=id=>page.locator('#'+id);
   await page.goto('http://127.0.0.1:'+server.address().port+'/studio');
+  await loc('guideLanding').waitFor({state:'visible'});await loc('guideEditor').click();
   assert.equal(await loc('sectionLibrary').evaluate(e=>e.open),false);
   assert.equal(await loc('sectionSource').evaluate(e=>e.open),true);
   assert.equal(await loc('sectionTemplates').evaluate(e=>e.open),false);
@@ -160,7 +161,7 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('dashboardApply').click();assert.equal(await loc('title').inputValue(),'Dashboard gerencial');
   await loc('sectionTemplates').locator('summary').click();
   await loc('batchOpen').click();await loc('batchSelections').locator('input').first().waitFor({state:'visible'});
-  await loc('batchSelectAll').click();await loc('batchRules').locator('[data-key=value]').fill('teste');
+  await loc('batchSelectAll').click();await loc('batchRules').locator('[data-key=address]').fill('B2');await loc('batchRules').locator('[data-key=value]').fill('teste');
   await loc('batchPreview').click();await loc('batchPreviewPanel').waitFor({state:'visible'});
   assert.equal(await loc('batchApply').isDisabled(),true);
   await loc('batchConsent').check();await loc('batchApply').click();assert.equal(await loc('title').inputValue(),'Atualização Excel em lote');
