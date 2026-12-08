@@ -18,6 +18,8 @@ FIELDS={
  'data_pagamento':['data de pagamento','pagamento em'],
  'valor_total':['valor total','valor total da nota','valor da nota','total da nota'],
  'valor_pago':['valor pago','valor liquido','valor do pagamento'],
+ 'valor_a_pagar':['valor a pagar','total a pagar','valor da fatura','total da fatura'],
+ 'vencimento':['vencimento','data de vencimento'],
  'empenho':['empenho','numero do empenho','nota de empenho'],
  'processo':['processo','protocolo','numero do processo'],
  'descricao':['descricao','objeto','historico','discriminacao']

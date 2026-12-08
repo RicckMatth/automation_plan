@@ -9,13 +9,9 @@ case "$(uname -m)" in
 esac
 [[ "$(uname -s)" == Linux ]] || { echo "Instalador exclusivo para Linux/Codespaces."; exit 1; }
 base="$PWD/workspace_data/pdfcraft"
-if [[ -x "$base/bin/pdfcraft-cli" ]]; then
- if [[ -d "$base/models" ]]; then export PDFCRAFT_MODELS="$base/models"; fi
- "$base/bin/pdfcraft-cli" run ocr_status
- exit
-fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+if [[ ! -x "$base/bin/pdfcraft-cli" ]]; then
 asset="pdfcraft-cli-$version-linux-$arch.tar.gz"
 curl --fail --location --retry 2 --max-time 300 "https://github.com/storytold/pdfcraft/releases/download/v$version/$asset" -o "$tmp/$asset"
 printf '%s  %s\n' "$sha" "$tmp/$asset" | sha256sum -c -
@@ -46,6 +42,20 @@ target=base/'bin'/'pdfcraft-cli'
 if target.exists() or target.is_symlink():target.unlink()
 target.symlink_to(binary)
 PY
-if [[ -d "$base/models" ]]; then export PDFCRAFT_MODELS="$base/models"; fi
+fi
+# CLI release omits OCRS models. Install the exact upstream pair, even on existing installs.
+# Model attribution: Robert Knight, CC-BY-SA-4.0, PDFCraft v0.23.2 ATTRIBUTION.toml.
+mkdir -p "$base/models"
+fetch_model() {
+ local file="$1" hash="$2"
+ if [[ -f "$base/models/$file" ]] && printf '%s  %s\n' "$hash" "$base/models/$file" | sha256sum -c --status -; then return; fi
+ curl --fail --location --retry 2 --max-time 300 "https://ocrs-models.s3-accelerate.amazonaws.com/$file" -o "$tmp/$file"
+ printf '%s  %s\n' "$hash" "$tmp/$file" | sha256sum -c -
+ install -m 0644 "$tmp/$file" "$base/models/$file"
+}
+fetch_model text-detection.onnx a917b23dbd9524b465df7e922641b3ff2981623df4ded5a0234004ef2fee7cfe
+fetch_model text-recognition.onnx 86c145c2edb96c8caed5b1ebb8f44d706408922211451c309c625157dd6061c5
+printf '%s\n' 'OCRS models: Robert Knight, CC-BY-SA-4.0' 'https://github.com/robertknight/ocrs' 'https://creativecommons.org/licenses/by-sa/4.0/' 'https://github.com/storytold/pdfcraft/blob/v0.23.2/ATTRIBUTION.toml' > "$base/models/ATTRIBUTION.txt"
+export PDFCRAFT_MODELS="$base/models"
 "$base/bin/pdfcraft-cli" run ocr_status
 echo "PDFCraft instalado. Para OCR Tesseract em português, instale opcionalmente tesseract-ocr e tesseract-ocr-por."

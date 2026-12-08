@@ -661,7 +661,7 @@ function ocrSync(){$('ocrStart').disabled=ocrBusy||!ocrReady||!$('ocrFile').file
 function ocrReset(){ocrDoc=null;$('ocrResults').hidden=true;$('ocrStatus').textContent='';$('ocrStatus').classList.remove('error');ocrSync();}
 async function ocrCheck(){
  if(ocrBusy)return;ocrBusy=true;ocrSync();$('ocrEngineStatus').textContent='Verificando instalação…';
- try{const s=await api('ocr_status');ocrReady=s.installed&&s.ready;const engines=s.engine_status?.engines||[];for(const o of $('ocrEngine').options)o.disabled=o.value!=='auto'&&!engines.some(e=>e.id===o.value&&e.available===true);if($('ocrEngine').selectedOptions[0]?.disabled)$('ocrEngine').value='auto';$('ocrEngineStatus').textContent=s.detail;$('ocrEngineDetails').textContent=s.engine_status?JSON.stringify(s.engine_status,null,2):'bash scripts/install-pdfcraft.sh';}
+ try{const s=await api('ocr_status');ocrReady=s.installed&&s.ready;const engines=s.engine_status?.studio_engines||[];for(const o of $('ocrEngine').options)o.disabled=o.value!=='auto'&&!engines.some(e=>e.id===o.value&&e.available===true);if($('ocrEngine').selectedOptions[0]?.disabled)$('ocrEngine').value='auto';$('ocrEngineStatus').textContent=s.detail;$('ocrEngineDetails').textContent=s.engine_status?JSON.stringify(s.engine_status,null,2):'bash scripts/install-pdfcraft.sh';}
  catch(e){ocrReady=false;$('ocrEngineStatus').textContent=e.message;}finally{ocrBusy=false;ocrSync();}
 }
 $('ocrOpen').onclick=()=>{if(running||scanning||ocrBusy||!token)return;$('ocrDialog').showModal();ocrCheck();};
@@ -689,7 +689,7 @@ function ocrRender(d){
 $('ocrStart').onclick=async()=>{
  if(ocrBusy||!ocrReady||!$('ocrFile').files.length)return;ocrReset();const version=++ocrGeneration,file=$('ocrFile').files[0];if(file.size>20*1024*1024){$('ocrStatus').textContent='PDF acima de 20 MB.';return;}
  ocrBusy=true;ocrSync();$('ocrStatus').textContent='PDFCraft está renderizando e reconhecendo as páginas…';
- try{const body=new FormData();body.append('file',file);body.append('engine',$('ocrEngine').value);const res=await fetch('/api/studio/ocr',{method:'POST',headers:{'X-Local-Token':token},body});const data=await res.json();if(!res.ok)throw Error(data.error||'Falha no reconhecimento.');if(version!==ocrGeneration)return;ocrDoc=data;ocrRender(data);$('ocrStatus').textContent='Reconhecimento concluído: '+data.file+(data.summary.empty_pages.length?' · páginas sem texto: '+data.summary.empty_pages.join(', '):'')+'. Confira os dados antes de utilizar.';}
+ try{const body=new FormData();body.append('file',file);body.append('engine',$('ocrEngine').value);const res=await fetch('/api/studio/ocr',{method:'POST',headers:{'X-Local-Token':token},body});const data=await res.json();if(!res.ok)throw Error(data.error||'Falha no reconhecimento.');if(version!==ocrGeneration)return;ocrDoc=data;ocrRender(data);$('ocrStatus').textContent='Reconhecimento concluído ('+(data.engine==='tesseract'?'PDFCraft + Tesseract português':'PDFCraft OCRS Rust')+'): '+data.file+(data.summary.empty_pages.length?' · páginas sem texto: '+data.summary.empty_pages.join(', '):'')+'. Confira os dados antes de utilizar.';}
  catch(e){$('ocrStatus').textContent=e.message;$('ocrStatus').classList.add('error');}finally{ocrBusy=false;ocrSync();}
 };
 $('ocrDownload').onclick=()=>{if(!ocrDoc)return;const url=URL.createObjectURL(new Blob([JSON.stringify(ocrDoc,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='ocr-relatorio.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};

@@ -17,7 +17,13 @@ buf=BytesIO()
 c=canvas.Canvas(buf,pagesize=(650,250))
 c.drawImage(ImageReader(image),0,0,width=650,height=250)
 c.save()
-doc=document_ocr.analyze(buf.getvalue(),'digitalizado-ficticio.pdf','tesseract')
-assert doc['summary']['words']>0, 'OCR não retornou palavras'
-assert any(a['value'].replace(' ','').endswith('1.234,56') for a in doc['amounts']), 'Valor fictício não reconhecido'
-print('PDFCraft OCR real: valor fictício identificado, '+str(doc['summary']['words'])+' palavras.')
+status=document_ocr.status()
+assert all(x['available'] for x in status['engine_status']['studio_engines']), 'Motores indisponíveis'
+for engine in ('tesseract','ocrs','auto'):
+    doc=document_ocr.analyze(buf.getvalue(),'digitalizado-ficticio.pdf',engine)
+    assert doc['summary']['words']>0, engine+': OCR não retornou palavras'
+    if engine!='ocrs':
+        assert any(a['value'].replace(' ','').endswith('1.234,56') for a in doc['amounts']), engine+': valor fictício não reconhecido'
+    else:
+        assert any('123' in l['text'] or '045' in l['text'] for p in doc['pages'] for l in p['lines']), 'OCRS não reconheceu identificador fictício'
+    print(engine+': '+str(doc['summary']['words'])+' palavras; pipeline '+doc['method'])
