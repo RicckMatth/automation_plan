@@ -7,6 +7,7 @@ from execution_live import Execution
 import scheduler
 import document_ocr
 import document_scanner
+import process_learning
 from io import BytesIO
 import json
 from time import sleep
@@ -106,6 +107,13 @@ def action():
     global job
     try:
         d=request.get_json(); op=d.get('action')
+        if op=='learn_list':return jsonify(procedures=process_learning.listing())
+        if op=='learn_detail':return jsonify(process_learning.describe(d['procedure']))
+        if op=='learn_delete':
+            process_learning.delete(d['procedure']);return jsonify(ok=True)
+        if op=='learn_prepare':
+            root,items=engine.scan(d['path'])
+            return jsonify(process_learning.prepare(d['procedure'],root,items,d.get('bindings'),d.get('rows')))
         if op=='schedule_save':
             root,items=engine.scan(d['path'])
             graph=d['graph'];flow.validate(graph)
@@ -182,6 +190,11 @@ def action():
                 start_job(path,graph)
                 return jsonify(id=job['id'])
             if not job or d.get('id')!=job['id']: raise ValueError('Execução inexistente ou substituída.')
+            if op=='learn_save':
+                if job['status']!='review' or not job.get('export_approved') or d.get('consent') is not True:raise ValueError('Exporte uma execução aprovada antes de ensinar o procedimento.')
+                if job['result'].get('ai_status')=='running':raise ValueError('Aguarde a auditoria.')
+                recipe=process_learning.from_approved(job['root'],job['inventory'],job['result'])
+                return jsonify(id=process_learning.save(d['name'],recipe),kind=recipe['kind'])
             if op=='stop':
                 if job['status']=='running': job['cancel'].set()
                 return jsonify(ok=True)
@@ -213,6 +226,7 @@ def action():
                 if job['result'].get('ai_status')=='error' and d.get('without_ai') is not True: raise ValueError('A auditoria IA falhou. Confirme a exportação sem parecer ou tente novamente.')
                 package=engine.export(job['root'],job['result'])
                 job['released']=True
+                job['export_approved']=True
                 history_record(job,'exportado',{'files':len(job['result']['outputs']),'changes':len(job['result']['log']),'ai_status':job['result'].get('ai_status')})
                 return send_file(package,mimetype='application/zip',as_attachment=True,download_name='automation-studio-'+job['id'][:8]+'.zip')
             raise ValueError('Ação desconhecida.')

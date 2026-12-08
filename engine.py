@@ -192,6 +192,9 @@ def simulate(root, inventory, plan, emit=lambda *a,**k:None, check=lambda:None):
             if action=='pdf_transfer':
                 value,fmt,source=pdf_transfer.prepare(root,op,pdf_cache)
                 c=one(op['cell'])
+                if 'expected_header' in op:
+                    header=s.cell(1,c.column)
+                    if c.row<2 or header.data_type!='s' or header.value!=op['expected_header'] or header.coordinate in s.merged_cells:raise ValueError('Cabeçalho de destino mudou: '+rel+'/'+name+'!'+header.coordinate)
                 if c.value is not None or c.coordinate in s.merged_cells:raise ValueError('Destino PDF ocupado ou mesclado: '+rel+'/'+name+'!'+c.coordinate)
                 def transfer():
                     c.value=value

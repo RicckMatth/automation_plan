@@ -24,10 +24,10 @@ const portLabel=p=>({out:'Principal',yes:'Sim',no:'Não'}[p]);
 function message(t,bad=false){$('phase').textContent=t;$('phase').classList.toggle('error',bad);if(bad||/^(Inventário concluído|Importação concluída|Pacote completo exportado|Fluxo IA carregado)/.test(t))notify(t,bad);}
 function notify(t,bad){const stack=$('toastStack'),now=Date.now();if(!stack||(t===lastToast&&now-lastToastAt<2500))return;lastToast=t;lastToastAt=now;const item=el('div',undefined,'studioToast '+(bad?'toastError':'toastSuccess'));item.append(el('strong',bad?'Atenção':'Concluído'),el('span',t));const close=el('button','×');close.setAttribute('aria-label','Dispensar aviso');close.onclick=()=>item.remove();item.append(close);stack.append(item);while(stack.children.length>3)stack.firstElementChild.remove();setTimeout(()=>item.remove(),5500);}
 function initial(template=false){const a=make('trigger',65,260),b=make(template?'batch':'operation',350,260),c=make('review',655,260);return {version:1,name:template?'Padronização de cabeçalhos':'Novo fluxo',nodes:[a,b,c],edges:[{from:a.id,to:b.id,port:'out'},{from:b.id,to:c.id,port:'out'}]};}
-function invalidate(){executionState=null;result=null;runId=null;states={};$('showReview').disabled=true;$('approve').checked=false;$('export').disabled=true;}
+function invalidate(){$('learnSave').disabled=true;executionState=null;result=null;runId=null;states={};$('showReview').disabled=true;$('approve').checked=false;$('export').disabled=true;}
 function changed(){invalidate();draw();inspector();connections();}
 function reset(g){graph=g;onFlowReset();selected=null;pending=null;view=[0,0,1100,680];$('title').value=g.name||'Fluxo';changed();message('Fluxo pronto para configurar.');$('logs').textContent='Nenhuma execução nesta sessão.';}
-function sync(){for(const k of ['scannerOpen','searchableOpen','ocrOpen','scheduleOpen','pdfOpen','dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen','pdfOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
+function sync(){for(const k of ['learningOpen','scannerOpen','searchableOpen','ocrOpen','scheduleOpen','pdfOpen','dashboardTemplate','dashboardOpen','joinTemplate','joinOpen','cleanTemplate','qualityOpen','reconcileTemplate','discoveryOpen','libraryOpen','uploadFiles','uploadFolder','consolidateTemplate','aiOpen','new','import','save','run','scan','template','title','path','connect','source','target','port'])$(k).disabled=running||scanning||(['run','scan','discoveryOpen','qualityOpen','joinOpen','dashboardOpen','pdfOpen'].includes(k)&&!token);$('stop').disabled=!running;for(const b of document.querySelectorAll('#palette button,#config input,#config textarea,#config select,#config button,#edgeList button'))b.disabled=running||scanning;$('showReview').disabled=!result;$('export').disabled=!result||!$('approve').checked||running||result?.validation?.passed===false||result?.ai_status==='running';refreshCopilot();}
 async function api(action,data={},blob=false){const r=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':token},body:JSON.stringify({action,...data})});if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error||m}catch{}throw Error(m);}return blob?r.blob():r.json();}
 function add(type){if(running||scanning)return;if(graph.nodes.length>=40)return message('Limite de 40 nós.',true);if(['trigger','review'].includes(type)&&graph.nodes.some(n=>n.type===type))return message('Já existe este nó obrigatório.',true);const n=make(type,view[0]+view[2]/2-95,view[1]+view[3]/2-40);n.x=Math.max(-4500,Math.min(4500,n.x));n.y=Math.max(-4500,Math.min(4500,n.y));graph.nodes.push(n);selected=n.id;changed();}
 for(const [type,d] of Object.entries(defs)){const b=el('button',undefined,'tile type-'+type);b.append(el('span',d[2]));const text=el('span',d[0]);text.append(el('small',d[1]));b.append(text);b.onclick=()=>add(type);$('palette').append(b);}
@@ -86,7 +86,7 @@ function showReview(){if(!result)return;$('exportStatus').textContent='Inclui XL
 $('showReview').onclick=showReview;$('closeReview').onclick=()=>$('review').close();$('viewPlan').onclick=()=>$('executedPlan').hidden=!$('executedPlan').hidden;$('filter').oninput=renderDiff;$('approve').onchange=sync;
 $('run').onclick=async()=>{if(running||scanning)return;invalidate();running=true;sync();draw();message('Iniciando simulação...');try{const r=await api('run',{path:$('path').value.trim(),graph});runId=r.id;let d;do{d=await api('status',{id:runId});states=d.nodes;executionState=d;renderExecution();draw();logs(d);message(d.phase);if(d.status==='running')await new Promise(r=>setTimeout(r,800));}while(d.status==='running');if(d.status==='review'){result=d;message('Aguardando sua aprovação.');if(!$('executionDialog').open)showReview();}else{message(d.error||d.phase,d.status==='error');}}catch(e){message(e.message,true);if($('executionDialog').open)$('execPhase').textContent=e.message;}finally{running=false;sync();renderExecution();}};
 $('stop').onclick=async()=>{if(!runId)return;try{await api('stop',{id:runId});message('Cancelamento solicitado.');}catch(e){message(e.message,true);}};
-$('export').onclick=async()=>{if(!result||!$('approve').checked)return;try{$('export').disabled=true;if(result.ai_status==='running')throw Error('Aguarde a auditoria IA.');const withoutAI=result.ai_status==='error';if(withoutAI&&!confirm('A auditoria IA falhou. Baixar pacote com auditoria técnica, sem parecer IA?'))return;const b=await api('export',{id:runId,approved:true,without_ai:withoutAI},true);saveBlob(b,'automation-studio-'+runId.slice(0,8)+'.zip');$('exportStatus').textContent='ZIP gerado: extraia e abra relatorio-auditoria.html ou automacao.json.';message('Pacote completo exportado.');}catch(e){message(e.message,true);alert(e.message);}finally{sync();}};
+$('export').onclick=async()=>{if(!result||!$('approve').checked)return;try{$('export').disabled=true;if(result.ai_status==='running')throw Error('Aguarde a auditoria IA.');const withoutAI=result.ai_status==='error';if(withoutAI&&!confirm('A auditoria IA falhou. Baixar pacote com auditoria técnica, sem parecer IA?'))return;const b=await api('export',{id:runId,approved:true,without_ai:withoutAI},true);saveBlob(b,'automation-studio-'+runId.slice(0,8)+'.zip');$('learnSave').disabled=false;$('exportStatus').textContent='ZIP gerado: extraia e abra relatorio-auditoria.html ou automacao.json.';message('Pacote completo exportado.');}catch(e){message(e.message,true);alert(e.message);}finally{sync();}};
 reset(initial());fetch('/api/session').then(r=>r.json()).then(d=>{token=d.token;sync();}).catch(e=>message(e.message,true));
 
 let aiProposal=null,aiBusy=false;
@@ -761,3 +761,49 @@ async function scanExport(toOCR){
  catch(e){scanStatus(e.message,true);}finally{scanBusy=false;scanSync();}
 }
 $('scannerExport').onclick=()=>scanExport(false);$('scannerOCR').onclick=()=>scanExport(true);
+
+let learnBusy=false,learnChoice=null,learnProposal=null;
+$('learnSave').onclick=()=>{if(!result||!runId)return;$('learnName').value=graph.name.slice(0,100);$('learnConsent').checked=false;$('learnSaveStatus').textContent='';$('learnSaveDialog').showModal();};
+$('learnSaveClose').onclick=()=>$('learnSaveDialog').close();
+$('learnConfirm').onclick=async()=>{
+ if(learnBusy)return;if(!$('learnConsent').checked){$('learnSaveStatus').textContent='Autorize o armazenamento local.';return;}
+ learnBusy=true;$('learnConfirm').disabled=true;
+ try{const d=await api('learn_save',{id:runId,name:$('learnName').value.trim(),consent:true});$('learnSaveStatus').textContent='Procedimento salvo: '+(d.kind==='pdf'?'regras PDF reutilizáveis.':'operações Excel aprovadas.');$('learnConsent').checked=false;}
+ catch(e){$('learnSaveStatus').textContent=e.message;}finally{learnBusy=false;$('learnConfirm').disabled=false;}
+};
+function learnReset(){learnProposal=null;$('learningResult').replaceChildren();$('learningApply').disabled=true;}
+async function learnList(){
+ const d=await api('learn_list'),box=$('learningList');box.replaceChildren();
+ for(const p of d.procedures){const card=el('section',undefined,'learnCard'),head=el('div',undefined,'dashboardSourceHead'),open=el('button','Usar'),del=el('button','Excluir');
+  head.append(el('strong',p.name),el('small',p.kind==='pdf'?'Modelo de documento':'Receita Excel'));card.append(head,el('p',p.operations+' regras/operações · '+new Date(p.updated).toLocaleString('pt-BR')),open,del);
+  open.onclick=()=>learnSelect(p.id);del.onclick=async()=>{if(learnBusy||!confirm('Excluir procedimento salvo?'))return;try{await api('learn_delete',{procedure:p.id});learnChoice=null;learnReset();$('learningConfig').hidden=true;await learnList();}catch(e){alert(e.message);}};box.append(card);}
+ if(!d.procedures.length)box.append(el('p','Nenhum procedimento aprendido ainda.'));
+}
+$('learningOpen').onclick=async()=>{if(running||scanning||learnBusy||!token)return;learnChoice=null;learnReset();$('learningConfig').hidden=true;$('learningDialog').showModal();try{await learnList();}catch(e){$('learningList').textContent=e.message;}};
+$('learningClose').onclick=()=>$('learningDialog').close();
+async function learnSelect(id){
+ if(learnBusy)return;learnBusy=true;learnChoice=null;learnReset();$('learningConfig').hidden=false;$('learningStatus').textContent='Carregando regras…';$('learningPreview').disabled=true;
+ try{const path=$('path').value.trim();if(!path)throw Error('Conecte uma pasta de trabalho antes de reutilizar.');
+  const d=await api('learn_detail',{procedure:id}),box=$('learningBindings');box.replaceChildren();$('learningName').textContent=d.name;
+  if(d.kind==='pdf'){
+   const files=(await api('pdf_list',{path})).files;
+   $('learningNote').textContent='Selecione o novo documento para cada papel e a linha vazia em cada aba. Os valores anteriores não serão reutilizados.';
+   for(const role of d.roles){const label=el('label',role.id+' · '+d.rules.filter(r=>r.role===role.id).map(r=>r.field).join(', ')),select=el('select');select.dataset.role=role.id;options(select,[['','Selecione um PDF'],...files.map(f=>[f.file,f.file])]);label.append(select);box.append(label);}
+   for(const t of d.targets){const label=el('label',t.file+' / '+t.sheet+' · linha de destino'),input=el('input');input.type='number';input.min='2';input.max='1048576';input.placeholder=String(t.example_row);input.dataset.row=t.id;label.append(input);box.append(label);}
+   const table=el('table'),head=el('tr');for(const s of ['Campo','Documento','Destino','Cabeçalho'])head.append(el('th',s));table.append(head);for(const r of d.rules){const tr=el('tr');for(const v of [r.field,r.role,r.file+' / '+r.sheet+' / '+r.column,r.header])tr.append(el('td',v));table.append(tr);}const wrap=el('div',undefined,'qualityTable');wrap.append(table);box.append(wrap);
+  }else{$('learningNote').textContent='Receita de '+d.operations+' operações fixas. Exige os mesmos arquivos, abas e dimensões do exemplo. Confira valores fixos e significado dos dados.';for(const f of d.structure)box.append(el('p',f.file+' · '+f.sheets.map(s=>s.name+' ('+s.rows+' × '+s.columns+')').join(', ')));}
+  for(const input of box.querySelectorAll('input,select'))input.oninput=learnReset;
+  learnChoice={id,path};$('learningStatus').textContent='Revise as regras e prepare a nova execução.';$('learningPreview').disabled=false;
+ }catch(e){$('learningStatus').textContent=e.message;}finally{learnBusy=false;}
+}
+$('learningPreview').onclick=async()=>{
+ if(learnBusy||!learnChoice||learnChoice.path!==$('path').value.trim())return;learnReset();learnBusy=true;$('learningPreview').disabled=true;$('learningStatus').textContent='Verificando fontes e destinos…';
+ const controls=[...$('learningBindings').querySelectorAll('input,select')];for(const x of controls)x.disabled=true;
+ try{const bindings=Object.fromEntries(controls.filter(x=>x.dataset.role).map(x=>[x.dataset.role,x.value])),rows=Object.fromEntries(controls.filter(x=>x.dataset.row!==undefined).map(x=>[x.dataset.row,Number(x.value)]));
+  const d=await api('learn_prepare',{procedure:learnChoice.id,path:learnChoice.path,bindings,rows});
+  const box=$('learningResult');box.append(el('p',d.count+' operações preparadas. '+d.note));
+  if(d.preview.length){const wrap=el('div',undefined,'qualityTable'),table=el('table'),head=el('tr');for(const v of ['Campo','Valor novo','Evidência','Destino'])head.append(el('th',v));table.append(head);for(const p of d.preview){const tr=el('tr');for(const v of [p.field,p.value,p.pdf+' / p. '+p.page+' / l. '+p.line+' · '+p.evidence,p.file+' / '+p.sheet+'!'+p.cell])tr.append(el('td',v));table.append(tr);}wrap.append(table);box.append(wrap);}
+  learnProposal=d.graph;$('learningApply').disabled=false;$('learningStatus').textContent='Prévia pronta. Simulação e aprovação continuam obrigatórias.';
+ }catch(e){$('learningStatus').textContent=e.message;}finally{learnBusy=false;$('learningPreview').disabled=false;for(const x of controls)x.disabled=false;}
+};
+$('learningApply').onclick=()=>{if(learnBusy||!learnProposal||learnChoice.path!==$('path').value.trim())return;if(!confirm('Substituir o fluxo atual pelo procedimento preparado?'))return;const g=learnProposal;$('learningDialog').close();reset(g);$('fit').click();learnReset();};
