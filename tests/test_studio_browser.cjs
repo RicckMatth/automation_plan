@@ -112,14 +112,14 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await loc('sectionTemplates').locator('summary').click();
   await loc('pdfOpen').click();
   await page.waitForFunction(()=>document.getElementById('pdfFile').value==='nota.pdf');
-  await loc('pdfAnalyze').click();await loc('pdfFields').getByRole('button',{name:'Mapear'}).click();
+  await loc('pdfAnalyze').click();await loc('pdfFields').getByRole('button',{name:'Mapear',exact:true}).click();
   assert.equal(await loc('pdfStepFields').getAttribute('aria-current'),'step');
   await loc('pdfNext').click();assert.equal(await loc('pdfApply').isDisabled(),true);
   const mapping=loc('pdfMappings').locator('section').first();
   await mapping.locator('select').nth(0).selectOption('a.xlsx');
   await mapping.locator('select').nth(1).selectOption('Dados');
   await mapping.locator('input').fill('XFE2');assert.equal(await loc('pdfApply').isDisabled(),true);
-  await mapping.getByRole('button',{name:'Selecionar célula na planilha'}).click();
+  await mapping.getByRole('button',{name:'Selecionar célula na planilha',exact:true}).click();
   await loc('cellPickerGrid').locator('[data-address=A1]').waitFor();assert.equal(await loc('cellPickerGrid').locator('[data-address=A1]').isDisabled(),true);
   await loc('cellPickerGrid').locator('[data-address=A2]').click();await loc('cellPickerConfirm').click();
   assert.equal(await mapping.locator('input').inputValue(),'A2');assert.equal(await loc('pdfApply').isEnabled(),true);
