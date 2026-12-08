@@ -146,3 +146,5 @@ dialog .reviewtools{padding:0 0 12px;justify-content:flex-start}.modalReviewBody
 dialog [hidden]{display:none!important}
 @media(max-width:750px){dialog[open]{max-height:94dvh;width:96vw}dialog .dialoghead,dialog .dialogfoot{padding:12px}dialog .aiBody,dialog .execBody,.modalReviewBody{padding:12px}.pdfSteps,.pdfStats{padding-left:12px;padding-right:12px}.pdfStep{padding:7px;gap:5px}.pdfStep>span{width:22px;height:22px}.pdfStep small{display:none}.pdfMapControls{grid-template-columns:1fr 1fr}.pdfWizardFoot>div{width:100%}.pdfFootActions{justify-content:flex-start}#pdfDialog #pdfText,#pdfDialog #pdfFields{max-height:32dvh}}
 @media(prefers-reduced-motion:reduce){dialog[open]{animation:none}}
+
+.pdfLine{grid-template-columns:25px minmax(0,1fr) 30px 18px;align-items:center}.pdfLine .modalHelpIcon{margin:0}.pdfSelectedCount{display:block;margin-top:5px;color:var(--accent)!important;font-weight:600}.modalGridAction{display:flex;align-items:center;gap:4px;min-width:0}.modalGridAction>button{flex:1;min-width:0}button[hidden]+.modalHelpIcon{display:none!important}.pdfFootActions .modalHelpIcon{margin:0 2px 0 -4px}

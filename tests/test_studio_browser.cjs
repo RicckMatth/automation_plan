@@ -116,6 +116,9 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   await mapping.locator('select').nth(1).selectOption('Dados');
   await mapping.locator('input').fill('XFE2');assert.equal(await loc('pdfApply').isDisabled(),true);
   await mapping.locator('input').fill('A2');assert.equal(await loc('pdfApply').isEnabled(),true);
+  await loc('pdfBack').click();assert.match(await loc('pdfFields').innerText(),/1 destino/);
+  await loc('pdfNext').click();assert.equal(await mapping.locator('input').inputValue(),'A2');
+  await page.setViewportSize({width:390,height:844});assert.equal(await loc('pdfApply').isVisible(),true);assert.equal(await loc('pdfDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);await page.setViewportSize({width:1440,height:900});
   await loc('pdfApply').click();assert.equal(await loc('title').inputValue(),'Transferência PDF → Excel');
   await loc('dashboardOpen').click();
   const source=loc('dashboardSources').locator('section').first();

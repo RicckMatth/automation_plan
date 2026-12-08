@@ -556,9 +556,12 @@ function pdfCellValid(v){
  if(!m)return false;
  return [...m[1]].reduce((n,x)=>n*26+x.charCodeAt(0)-64,0)<=16384&&Number(m[2])<=1048576;
 }
-function pdfMapValid(m){return !!(inventory.some(f=>!f.error&&f.file===m.file&&f.sheets?.some(s=>s.name===m.sheet))&&pdfCellValid(m.cell)&&['text','money','date'].includes(m.selection.type));}
+function pdfMapValid(m){return !!(m&&inventory.some(f=>!f.error&&f.file===m.file&&f.sheets?.some(s=>s.name===m.sheet))&&pdfCellValid(m.cell)&&['text','money','date'].includes(m.selection.type));}
+function pdfFieldKey(doc,f){return JSON.stringify([doc.file,doc.sha256,f.page,f.line,f.value]);}
 function pdfProgress(){
  const ready=pdfMaps.filter(pdfMapValid).length,dupes=new Set(pdfMaps.map(m=>JSON.stringify([m.file,m.sheet,m.cell]))).size!==pdfMaps.length,tooMany=new Set(pdfMaps.filter(m=>m.file).map(m=>m.file)).size>2;
+ const counts=new Map();for(const m of pdfMaps){const key=pdfFieldKey({file:m.pdf,sha256:m.sha256},m.selection);counts.set(key,(counts.get(key)||0)+1);}
+ for(const card of $('pdfFields').querySelectorAll('[data-pdf-field-key]')){const n=counts.get(card.dataset.pdfFieldKey)||0;card.classList.toggle('pdfSelected',n>0);const btn=card.querySelector('button');const label=n?'Mapear novamente':'Mapear';if(btn.textContent!==label)btn.textContent=label;const indicator=card.querySelector('.pdfSelectedCount');const msg=n?n+' destino(s) selecionado(s)':'';if(indicator.textContent!==msg)indicator.textContent=msg;}
  $('pdfDocStat').textContent=pdfDoc?'Reconhecido':'Aguardando';
  $('pdfFieldStat').textContent=String(pdfRecognized.length);$('pdfReadyStat').textContent=ready+'/'+pdfMaps.length;
  $('pdfProgressText').textContent=pdfMaps.length?ready+' de '+pdfMaps.length+' destinos prontos':'Nenhum campo selecionado';
@@ -615,7 +618,7 @@ function pdfAdd(f){
 function pdfRenderFields(fields,append=false){
  const box=$('pdfFields');if(!append){box.replaceChildren();pdfRecognized=[];}pdfRecognized.push(...fields);
  if(!fields.length)box.append(el('p','Nenhum campo explícito encontrado. Selecione uma linha ou use o Gemini.'));
- for(const f of fields){const card=el('div',undefined,'pdfField'),b=el('button','Mapear');b.onclick=()=>{const old=pdfMaps.length;pdfAdd(f);if(pdfMaps.length>old){b.textContent='Mapear novamente';card.classList.add('pdfSelected');}};card.append(el('strong',f.field.replaceAll('_',' ')),el('p',f.value,'pdfValue'),el('small','Página '+f.page+' · linha '+f.line+' · '+f.method),el('p',f.evidence),b);box.append(card);}
+ for(const f of fields){const card=el('div',undefined,'pdfField'),b=el('button','Mapear');card.dataset.pdfFieldKey=pdfFieldKey(pdfDoc,f);b.onclick=()=>pdfAdd(f);card.append(el('strong',f.field.replaceAll('_',' ')),el('p',f.value,'pdfValue'),el('small','Página '+f.page+' · linha '+f.line+' · '+f.method),el('p',f.evidence),b,el('small','','pdfSelectedCount'));box.append(card);}
 }
 $('pdfOpen').onclick=async()=>{
  if(running||scanning||pdfBusy)return;
@@ -631,7 +634,7 @@ $('pdfStepFields').onclick=()=>pdfStageTo(2);
 $('pdfStepMapping').onclick=()=>pdfStageTo(3);
 $('pdfBack').onclick=()=>pdfStageTo(pdfStage===3&&pdfDoc?2:1);
 $('pdfNext').onclick=()=>{pdfStageTo(3);$('pdfMappings').querySelector('select')?.focus();};
-$('pdfClearMappings').onclick=()=>{if(pdfBusy||!confirm('Remover todos os campos selecionados?'))return;pdfMaps=[];pdfRenderMaps();pdfStageTo(pdfDoc?2:1);$('pdfFields').querySelectorAll('.pdfSelected').forEach(card=>{card.classList.remove('pdfSelected');const b=card.querySelector('button');if(b)b.textContent='Mapear';});};
+$('pdfClearMappings').onclick=()=>{if(pdfBusy||!confirm('Remover todos os campos selecionados?'))return;pdfMaps=[];pdfRenderMaps();pdfStageTo(pdfDoc?2:1);};
 for(const k of ['pdfFile','pdfBackend'])$(k).addEventListener('change',pdfClearDoc);
 $('pdfAnalyze').onclick=async()=>{
  if(pdfBusy||!$('pdfFile').value)return;pdfClearDoc();pdfBusy=true;pdfSync();pdfStatus('Extraindo texto…');
@@ -870,10 +873,10 @@ const modalHelp={"filter":"Filtra a lista de alterações exibidas; não altera 
   const label=control.closest('label'),icon=el('span','?','modalHelpIcon');icon.tabIndex=0;icon.setAttribute('role','button');icon.setAttribute('aria-label','Ajuda: '+(label?.textContent.trim().slice(0,100)||control.textContent.trim()||control.id||'campo'));icon.setAttribute('aria-expanded','false');icon.dataset.explanation=explanation;
   if(label){
    if(!control.hasAttribute('aria-label')&&!control.hasAttribute('aria-labelledby')){const caption=[...label.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim();if(caption)control.setAttribute('aria-label',caption);}
-   if(control.type==='checkbox')label.append(icon);else label.insertBefore(icon,control);
+   if(control.type==='checkbox'||control.parentElement!==label)label.append(icon);else label.insertBefore(icon,control);
   }else if(control.tagName==='BUTTON'){
    // Do not wrap or move controls: adjacent help preserves existing listeners and layout.
-   control.insertAdjacentElement('afterend',icon);
+   if(['scannerLoad','liveLoad'].includes(control.id)){const wrap=el('span',undefined,'modalGridAction');control.before(wrap);wrap.append(control,icon);}else control.insertAdjacentElement('afterend',icon);
   }else control.insertAdjacentElement('afterend',icon);
   icon.addEventListener('pointerenter',()=>showHelp(icon));icon.addEventListener('pointerleave',()=>{if(!pinned&&document.activeElement!==icon)closeHelp();});
   icon.addEventListener('focus',()=>showHelp(icon));icon.addEventListener('blur',()=>closeHelp());
