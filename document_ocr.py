@@ -90,14 +90,19 @@ def parse_words(data,page_count):
     out=[];count=0
     for p in pages:
         if not isinstance(p,dict) or type(p.get('page')) is not int or not isinstance(p.get('words'),list):raise ValueError('Página OCR inválida.')
-        words=[]
+        words=[];discarded=0;unlocated=[];unknown=0
         for w in p['words']:
             count+=1
             if count>MAX_WORDS:raise ValueError('OCR acima de 20 mil palavras.')
+            if not isinstance(w,dict):discarded+=1;continue
             text=w.get('text');box=w.get('box');conf=w.get('confidence')
-            if not isinstance(text,str) or not text.strip() or len(text)>1000 or not isinstance(box,list) or len(box)!=4 or any(type(v) not in (float,int) or not math.isfinite(v) or abs(v)>100000 for v in box) or box[2]<=0 or box[3]<=0:raise ValueError('Palavra OCR inválida.')
-            if conf is not None and (type(conf) not in (float,int) or not math.isfinite(conf) or not 0<=conf<=100):raise ValueError('Confiança OCR inválida.')
-            words.append({'text':text,'box':box,'confidence':conf,'source':str(w.get('source',''))[:30]})
+            if not isinstance(text,str) or not text.strip() or len(text)>1000:
+                discarded+=1;continue
+            if not isinstance(box,list) or len(box)!=4 or any(type(v) not in (float,int) or not math.isfinite(v) or abs(v)>100000 for v in box) or box[2]<=0 or box[3]<=0:
+                unlocated.append(text.strip());continue
+            if conf is not None and (type(conf) not in (float,int) or not math.isfinite(conf) or not 0<=conf<=100):
+                conf=None;unknown+=1
+            words.append({'text':text.strip(),'box':box,'confidence':conf,'source':str(w.get('source',''))[:30]})
         # Reading rows by vertical center. Multi-column layouts remain approximate.
         rows=[]
         for w in sorted(words,key=lambda w:(w['box'][1]+w['box'][3]/2,w['box'][0])):
@@ -108,10 +113,15 @@ def parse_words(data,page_count):
         lines=[]
         for n,row in enumerate(sorted(rows,key=lambda r:r['y']),1):
             ws=sorted(row['words'],key=lambda w:w['box'][0])
-            text=' '.join(w['text'] for w in ws)
+            pieces=[];previous=None
+            for w in ws:
+                if previous:
+                    gap=w['box'][0]-(previous['box'][0]+previous['box'][2]);pieces.append('   ' if gap>max(8,min(w['box'][3],previous['box'][3])*1.5) else ' ')
+                pieces.append(w['text']);previous=w
+            text=''.join(pieces)
             confidence=min(w['confidence'] for w in ws) if all(w['confidence'] is not None for w in ws) else None
             lines.append({'line':n,'text':text,'confidence':confidence,'words':ws})
-        out.append({'page':p['page'],'method':'pdfcraft-ocr','lines':lines,'skipped':str(p.get('skipped',''))[:200],'word_count':len(words)})
+        out.append({'page':p['page'],'method':'pdfcraft-ocr','lines':lines,'skipped':str(p.get('skipped',''))[:200],'word_count':len(words),'discarded_words':discarded,'unlocated_words':unlocated,'invalid_confidences':unknown})
     if sorted(p['page'] for p in out)!=list(range(1,page_count+1)):raise ValueError('Numeração OCR inválida.')
     return sorted(out,key=lambda p:p['page'])
 
@@ -149,9 +159,11 @@ def portuguese_words(root,count):
             for row in csv.DictReader(raw.splitlines(),delimiter='\t'):
                 text=(row.get('text') or '').strip()
                 if row.get('level')!='5' or not text:continue
-                conf=float(row['conf'])
-                box=[float(row[k])*72/dpi for k in ('left','top','width','height')]
-                words.append({'text':text,'confidence':conf if 0<=conf<=100 else None,'box':box,'source':'tesseract-por'})
+                try:conf=float(row['conf'])
+                except (TypeError,ValueError,KeyError):conf=None
+                try:box=[float(row[k])*72/dpi for k in ('left','top','width','height')]
+                except (TypeError,ValueError,KeyError):box=None
+                words.append({'text':text,'confidence':conf if conf is not None and 0<=conf<=100 else None,'box':box,'source':'tesseract-por'})
                 if len(words)>MAX_WORDS:raise ValueError('OCR acima de 20 mil palavras.')
             pages.append({'page':page,'words':words})
         except (OSError,subprocess.SubprocessError,UnicodeError,KeyError,TypeError):
@@ -163,6 +175,94 @@ def portuguese_words(root,count):
     for p in parsed:p['method']='pdfcraft-render+tesseract-por'
     return parsed
 
+# A decimal candidate may be split into adjacent OCR tokens. Never replace characters
+# (O -> 0, period -> comma, etc.). Preserve the exact evidence and flag spacing.
+MONEY=re.compile(r'(?<![\w.,])(?:R\s*\$\s*)?-?\s*(?:[0-9]{1,3}(?:[ \t]?\.[ \t]?[0-9]{3})+|[0-9]+)[ \t]?,[ \t]?[0-9]{2}(?![\w.,])',re.I)
+DATE=re.compile(r'(?<!\d)\d{2}/\d{2}/\d{4}(?!\d)')
+LABELS={**pdf_transfer.FIELDS,'referencia':['referencia','mes de referencia','mes de consumo'],'unidade_consumidora':['unidade consumidora','numero da unidade consumidora','uc'],'valor_a_pagar':pdf_transfer.FIELDS['valor_a_pagar']+['valor a pagar (r$)','total a pagar (r$)','valor do documento','total do documento']}
+def digital_pages(raw):
+    """Prefer the PDF text layer in automatic mode when every page has readable text.
+    Layout whitespace is retained; there are no fabricated word boxes or OCR confidence.
+    """
+    reader=PdfReader(BytesIO(raw),strict=False)
+    # Respect copy restrictions instead of silently taking another extraction route.
+    if reader.is_encrypted:return None
+    pages=[];total=0
+    for n,p in enumerate(reader.pages,1):
+        try:text=p.extract_text(extraction_mode='layout') or ''
+        except Exception:return None
+        total+=len(text)
+        if total>pdf_transfer.MAX_TEXT:return None
+        if len(re.findall(r'\w+',text))<8 or '\ufffd' in text:return None
+        lines=[{'line':i,'text':line.strip(),'confidence':None,'words':[]} for i,line in enumerate(text.splitlines(),1) if line.strip()]
+        pages.append({'page':n,'method':'pdf-text-layer','lines':lines,'word_count':len(re.findall(r'\S+',text)),'discarded_words':0,'unlocated_words':[],'invalid_confidences':0})
+    return pages
+
+def analyze_fields(doc):
+    """Candidate extraction, not verified semantic classification."""
+    fields=[];amounts=[];seen=set()
+    labels=sorted(((pdf_transfer.norm(a),key) for key,aliases in LABELS.items() for a in aliases),key=lambda p:-len(p[0]))
+    money_fields={'valor_total','valor_pago','valor_a_pagar'}
+    date_fields={'data_emissao','data_pagamento','vencimento'}
+    def add_field(key,value,p,l,evidence,association):
+        value=value.strip()
+        if not value or len(value)>1000:return
+        ident=(key,p['page'],l['line'],value)
+        if ident in seen:return
+        seen.add(ident)
+        fields.append({'field':key,'value':value,'page':p['page'],'line':l['line'],'evidence':evidence,'method':p['method'],'confidence':l['confidence'],'association':association})
+    def match_label(segment):
+        # Normalization is only used for label recognition, never for returned values.
+        for i in range(1,min(len(segment),110)+1):
+            if i<len(segment) and segment[i] not in ' :\t(':continue
+            label=pdf_transfer.norm(segment[:i].strip(' :\t'))
+            matches=[key for a,key in labels if a==label]
+            if matches:
+                yield i,matches[0]
+    def extract_value(key,tail):
+        tail=tail.strip(' :\t')
+        if key in money_fields:
+            matches=list(MONEY.finditer(tail))
+            return matches[0].group().strip() if len(matches)==1 else None
+        if key in date_fields:
+            matches=list(DATE.finditer(tail))
+            return matches[0].group() if len(matches)==1 else None
+        return tail if tail and not any(True for _ in match_label(tail)) else None
+    for p in doc['pages']:
+        lines=p['lines']
+        for i,l in enumerate(lines):
+            # Do not join monetary tokens across detected column gaps.
+            segments=[s.strip() for s in re.split(r'[ \t]{2,}',l['text']) if s.strip()]
+            for segment in segments:
+                for m in MONEY.finditer(segment):
+                    value=m.group().strip()
+                    # Explicitly exclude percentages.
+                    if segment[m.end():].lstrip().startswith('%'):continue
+                    amounts.append({'page':p['page'],'line':l['line'],'value':value,'evidence':l['text'],'confidence':l['confidence'],'currency_explicit':bool(re.match(r'R\s*\$',value,re.I)),'spacing_review':bool(re.search(r'(?<=\d)\s*[.,]\s+(?=\d)|(?<=\d)\s+[.,](?=\d)',value))})
+                    if len(amounts)>500:raise ValueError('Mais de 500 candidatos monetários; divida o documento.')
+            for j,segment in enumerate(segments):
+                matches=list(match_label(segment))
+                if not matches:continue
+                end,key=max(matches,key=lambda x:x[0]);tail=segment[end:].strip(' :\t')
+                value=extract_value(key,tail)
+                if value:
+                    add_field(key,value,p,l,l['text'],'mesma linha')
+                    continue
+                if tail:continue
+                # Adjacent columns: only typed amounts/dates, never arbitrary text from another column.
+                if j+1<len(segments) and key in money_fields|date_fields:
+                    candidate=segments[j+1]
+                    value=extract_value(key,candidate)
+                    if value and re.fullmatch(MONEY if key in money_fields else DATE,candidate):
+                        add_field(key,value,p,l,l['text'],'coluna adjacente — conferir')
+                # A lone label immediately above a lone amount/date is a candidate, not a verified mapping.
+                elif len(segments)==1 and i+1<len(lines) and key in money_fields|date_fields:
+                    nxt=lines[i+1];candidate=nxt['text'].strip()
+                    if nxt['line']==l['line']+1 and re.fullmatch(MONEY if key in money_fields else DATE,candidate):
+                        add_field(key,candidate,p,nxt,l['text']+'\n'+nxt['text'],'linha seguinte — conferir')
+    doc['fields']=fields;doc['amounts']=amounts
+    return doc
+
 def analyze(raw,name,engine='auto'):
     if engine not in ('auto','ocrs','tesseract'):raise ValueError('Motor inválido.')
     count=valid_pdf(raw)
@@ -172,28 +272,21 @@ def analyze(raw,name,engine='auto'):
             root=Path(tmp)
             (root/'source.pdf').write_bytes(raw)
             requested=engine
+            digital=digital_pages(raw) if engine=='auto' else None
             if engine=='auto':
-                engine='tesseract' if portuguese_available() else 'ocrs'
-            if engine=='tesseract':
+                engine='text' if digital is not None else 'tesseract' if portuguese_available() else 'ocrs'
+            if engine=='text':
+                pages=digital;method='pdf-text-layer'
+            elif engine=='tesseract':
                 pages=portuguese_words(root,count)
                 method='pdfcraft-render+tesseract-por'
             else:
                 steps=[{'tool':'js_enabled','args':{'enabled':False}},{'tool':'doc_open','args':{'path':'source.pdf'}},{'tool':'ocr_words','args':{'doc':1,'pages':list(range(1,count+1)),'force_ocr':True,'skip_text_pages':False,'language':'en','dpi':250,'engine':'ocrs'}}]
                 pages=parse_words(script_report(root,steps,240),count)
                 method='pdfcraft-ocr'
-        doc={'file':name,'sha256':hashlib.sha256(raw).hexdigest(),'pages':pages,'requested_engine':requested,'engine':engine,'method':method,'language':'por' if engine=='tesseract' else 'en'}
-        doc['fields']=pdf_transfer.detect(doc)
-        # Surface currency-looking literals even when their semantic label is unknown.
-        currency=re.compile(r'(?<![\w.,])(?:R\$\s*)?-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}(?![\w.,])')
-        amounts=[]
-        for p in pages:
-            for line in p['lines']:
-                for m in currency.finditer(line['text']):
-                    amounts.append({'page':p['page'],'line':line['line'],'value':m.group(),'evidence':line['text'],'confidence':line['confidence'],'currency_explicit':m.group().startswith('R$')})
-                    if len(amounts)>500:raise ValueError('Mais de 500 candidatos monetários; divida o documento.')
-        lookup={(p['page'],l['line']):l for p in pages for l in p['lines']}
-        for f in doc['fields']:f['confidence']=lookup[(f['page'],f['line'])]['confidence']
-        doc['amounts']=amounts
-        doc['summary']={'pages':count,'words':sum(p['word_count'] for p in pages),'fields':len(doc['fields']),'amounts':len(amounts),'empty_pages':[p['page'] for p in pages if not p['lines']],'suspect_lines':sum(l['confidence'] is not None and l['confidence']<70 for p in pages for l in p['lines'])}
+        doc={'file':name,'sha256':hashlib.sha256(raw).hexdigest(),'pages':pages,'requested_engine':requested,'engine':engine,'method':method,'language':'por' if engine=='tesseract' else 'en' if engine=='ocrs' else None}
+        analyze_fields(doc)
+        amounts=doc['amounts']
+        doc['summary']={'pages':count,'words':sum(p['word_count'] for p in pages),'fields':len(doc['fields']),'amounts':len(amounts),'empty_pages':[p['page'] for p in pages if not p['lines']],'suspect_lines':sum(l['confidence'] is not None and l['confidence']<70 for p in pages for l in p['lines']),'unknown_lines':sum(l['confidence'] is None for p in pages for l in p['lines']),'unlocated_words':sum(len(p.get('unlocated_words',[])) for p in pages),'discarded_words':sum(p.get('discarded_words',0) for p in pages)}
         return doc
     finally:BUSY.release()

@@ -46,3 +46,37 @@ class OCRTests(unittest.TestCase):
             s=document_ocr.status()
         self.assertTrue(s['ready'])
         self.assertTrue(s['engine_status']['studio_engines'][1]['available'])
+
+    def test_invalid_word_does_not_destroy_valid_results(self):
+        d=fixture()
+        words=d['steps'][-1]['result'][0]['pages'][0]['words']
+        words.extend([{'text':'ruido','box':[0,0,0,3],'confidence':80},{'text':'','box':[0,0,3,3]},{'text':'extra','box':[10,60,20,10],'confidence':-1}])
+        p=document_ocr.parse_words(d,1)[0]
+        self.assertEqual(p['word_count'],5)
+        self.assertEqual(p['unlocated_words'],['ruido'])
+        self.assertEqual(p['discarded_words'],1)
+        self.assertIsNone(p['lines'][-1]['confidence'])
+    def test_invoice_layout(self):
+        doc={'pages':[{'page':1,'method':'pdf-text-layer','lines':[
+            {'line':1,'text':'TOTAL A PAGAR   R$ 1.234,56','confidence':None},
+            {'line':2,'text':'VENCIMENTO','confidence':None},
+            {'line':3,'text':'10/12/2026','confidence':None},
+            {'line':4,'text':'Consumo  125,00   Taxa  12,34%','confidence':None},
+            {'line':5,'text':'Valor pago: R$ 10 , 50','confidence':None}
+        ]}]}
+        document_ocr.analyze_fields(doc)
+        self.assertTrue(any(f['field']=='valor_a_pagar' and f['value']=='R$ 1.234,56' for f in doc['fields']))
+        self.assertTrue(any(f['field']=='vencimento' and f['value']=='10/12/2026' for f in doc['fields']))
+        self.assertTrue(any(a['value']=='R$ 10 , 50' and a['spacing_review'] for a in doc['amounts']))
+        self.assertFalse(any(a['value']=='12,34' for a in doc['amounts']))
+    def test_auto_digital_does_not_run_ocr(self):
+        buf=BytesIO();c=canvas.Canvas(buf)
+        c.drawString(30,700,'Fatura de demonstracao para teste do reconhecimento digital')
+        c.drawString(30,675,'Valor total: R$ 1.234,56')
+        c.drawString(30,650,'Vencimento: 10/12/2026')
+        c.save()
+        with patch.object(document_ocr,'portuguese_words',side_effect=AssertionError('OCR should not run')):
+            doc=document_ocr.analyze(buf.getvalue(),'digital.pdf','auto')
+        self.assertEqual(doc['engine'],'text')
+        self.assertTrue(any(a['value']=='R$ 1.234,56' for a in doc['amounts']))
+        self.assertTrue(all(l['confidence'] is None for p in doc['pages'] for l in p['lines']))
