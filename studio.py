@@ -6,6 +6,9 @@ import engine, flow, ai_builder, live_preview, upload_workspace, auditor, studio
 from execution_live import Execution
 import scheduler
 import document_ocr
+import document_scanner
+from io import BytesIO
+import json
 from time import sleep
 
 bp=Blueprint('studio',__name__)
@@ -215,6 +218,36 @@ def action():
             raise ValueError('Ação desconhecida.')
     except Exception as e:
         return jsonify(error=str(e)),400
+
+@bp.post('/api/studio/scanner')
+def scanner_upload():
+    if not document_scanner.BUSY.acquire(blocking=False):return jsonify(error='Já existe uma digitalização em andamento.'),409
+    try:
+        request.max_content_length=65*1024*1024
+        action=request.form.get('action')
+        if action=='export':
+            files=request.files.getlist('pages')
+            if not 1<=len(files)<=document_scanner.MAX_PAGES:raise ValueError('Selecione de 1 a 10 páginas.')
+            images=[f.stream.read(document_scanner.MAX_BYTES+1) for f in files]
+            if any(len(x)>document_scanner.MAX_BYTES for x in images):raise ValueError('Página acima do limite.')
+            searchable=request.form.get('searchable')=='true'
+            data=document_scanner.export_pdf(images,searchable)
+            return send_file(BytesIO(data),mimetype='application/pdf',as_attachment=True,download_name='documento-digitalizado.pdf')
+        uploaded=request.files.get('file')
+        if not uploaded:raise ValueError('Selecione um documento.')
+        raw=uploaded.stream.read(document_scanner.MAX_BYTES+1)
+        if action=='source':
+            data,count=document_scanner.source(raw,int(request.form.get('page','1')))
+            response=send_file(BytesIO(data),mimetype='image/png');response.headers['X-Page-Count']=str(count);return response
+        if action=='treat':
+            data,meta=document_scanner.treat(raw,json.loads(request.form.get('settings','{}')))
+            response=send_file(BytesIO(data),mimetype='image/png')
+            response.headers['X-Scan-Meta']=json.dumps(meta,ensure_ascii=True,separators=(',',':'))
+            return response
+        raise ValueError('Ação de digitalização inválida.')
+    except Exception as e:
+        return jsonify(error=str(e) if isinstance(e,ValueError) else 'Falha no processamento da digitalização. Confira o documento e os motores instalados.'),400
+    finally:document_scanner.BUSY.release()
 
 @bp.post('/api/studio/ocr')
 def ocr_upload():

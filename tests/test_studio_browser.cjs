@@ -67,6 +67,11 @@ test('Copilot is non-modal, supports configuration, stale rejection and undo',as
   assert.deepEqual(joinRequest.left.keys,['A','B']);assert.deepEqual(joinRequest.right.keys,['B','A']);
   await loc('joinApply').click();assert.equal(await loc('joinDialog').isVisible(),false);
   assert.equal(await loc('title').inputValue(),'Cruzamento de planilhas');
+  assert.equal(await loc('sectionPDF').evaluate(e=>e.open),false);
+  await loc('sectionPDF').locator('summary').click();
+  await loc('scannerOpen').click();assert.equal(await loc('scannerDialog').isVisible(),true);
+  assert.equal(await loc('scannerExport').isDisabled(),true);await loc('scannerClose').click();
+  await loc('searchableOpen').click();assert.equal(await loc('scannerSearchable').isChecked(),true);await loc('scannerClose').click();
   await loc('pdfOpen').click();
   await page.waitForFunction(()=>document.getElementById('pdfFile').value==='nota.pdf');
   await loc('pdfAnalyze').click();await loc('pdfFields').getByRole('button',{name:'Mapear'}).click();
